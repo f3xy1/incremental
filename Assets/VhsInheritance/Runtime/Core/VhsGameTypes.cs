@@ -60,6 +60,14 @@ namespace VhsInheritance
     }
 
     [Serializable]
+    public sealed class FloorCassetteData
+    {
+        public CassetteData cassette;
+        public float x;
+        public float y;
+    }
+
+    [Serializable]
     public sealed class ShelfSlotData
     {
         public bool occupied;
@@ -143,6 +151,10 @@ namespace VhsInheritance
     public sealed class VhsSaveData
     {
         public int saveVersion = 1;
+        public string saveSlotId;
+        public string saveDisplayName;
+        public string createdUtc;
+        public string savedUtc;
         public int totalMoney;
         public int currentDayIndex = 1;
         public GamePhase phase = GamePhase.MorningPrep;
@@ -150,6 +162,7 @@ namespace VhsInheritance
         public List<ShelfData> shelves = new List<ShelfData>();
         public List<CassetteData> pile = new List<CassetteData>();
         public List<CassetteData> hands = new List<CassetteData>();
+        public List<FloorCassetteData> floorCassettes = new List<FloorCassetteData>();
         public int machineOverflow;
         // Already existing cassettes must keep their identity when returned to a full basket.
         public List<CassetteData> machineStoredCassettes = new List<CassetteData>();

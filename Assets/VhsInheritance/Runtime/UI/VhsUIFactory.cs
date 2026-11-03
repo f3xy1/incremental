@@ -167,8 +167,7 @@ namespace VhsInheritance
             text.overflowMode = TextOverflowModes.Overflow;
             text.sortingOrder = 250;
             text.fontStyle = FontStyles.Bold;
-            text.outlineWidth = 0.15f;
-            text.outlineColor = new Color32(19, 27, 35, 255);
+            text.fontSharedMaterial = Font.material;
             return text;
         }
     }

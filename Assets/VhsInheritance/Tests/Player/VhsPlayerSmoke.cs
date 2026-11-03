@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using TMPro;
 using UnityEngine;
 
@@ -20,6 +21,7 @@ namespace VhsInheritance.Tests
             public int pileObjects;
             public string phase;
             public string font;
+            public int cassetteChecks;
         }
         private const string ReportDirectory = "D:/Games/Unity/Projects/incremental/Temp/verification";
 
@@ -31,17 +33,27 @@ namespace VhsInheritance.Tests
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void StartSmoke() => new GameObject("Isolated Player Smoke").AddComponent<VhsPlayerSmoke>();
+        private static void StartSmoke()
+        {
+            var runner = new GameObject("Isolated Player Smoke");
+            DontDestroyOnLoad(runner);
+            runner.AddComponent<VhsPlayerSmoke>();
+        }
 
         private IEnumerator Start()
         {
             yield return null;
             var report = new Report();
+            if (UnityEngine.Object.FindAnyObjectByType<VhsMainMenuController>() == null)
+                report.error = "Main menu scene missing at startup";
+            VhsSceneFlow.NewGame("Проверка билда");
+            yield return null;
+            yield return null;
             try
             {
+                if (report.error != null) throw new Exception(report.error);
                 var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
                 if (game == null) throw new Exception("Controller missing");
-                game.NewGame();
                 var sprites = game.GetComponentsInChildren<SpriteRenderer>(true);
                 if (sprites.Any(x => x.sprite == null)) throw new Exception("Sprite asset missing in player");
                 var labels = game.GetComponentsInChildren<TMP_Text>(true);
@@ -54,6 +66,7 @@ namespace VhsInheritance.Tests
                 report.pileObjects = tapes.Length;
                 report.font = labels.First().font.name;
                 report.phase = game.CurrentPhase.ToString();
+                report.cassetteChecks = ValidateCassettes(game);
                 report.passed = true;
             }
             catch (Exception ex) { report.error = ex.ToString(); }
@@ -99,6 +112,42 @@ namespace VhsInheritance.Tests
                 RenderTexture.ReleaseTemporary(target);
                 Destroy(image);
             }
+        }
+
+        private static int ValidateCassettes(VhsGameController game)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            object Call(string method, params object[] arguments) => typeof(VhsGameController).GetMethod(method, flags).Invoke(game, arguments);
+            var held = (SpriteRenderer)typeof(VhsGameController).GetField("handCassetteRenderer", flags).GetValue(game);
+            if (held.transform.localPosition.y >= 0.6f || held.transform.localPosition.x <= 0.3f)
+                throw new Exception("Held cassette still covers face in built scene");
+            game.StartDay();
+            game.CurrentSave.machineTimer = game.CurrentSave.visitorSpawnTimer = 999;
+            var dropped = new CassetteData { id = "player-dropped", genre = CassetteGenre.Action, placementRewardClaimed = true };
+            var carried = new CassetteData { id = "player-carried", genre = CassetteGenre.Comedy };
+            game.CurrentSave.hands.Add(dropped);
+            game.CurrentSave.hands.Add(carried);
+            Call("RefreshHandsVisual");
+            Call("DropHeldCassette");
+            if (game.CurrentSave.floorCassettes.Single().cassette.id != dropped.id || game.CurrentSave.hands.Single().id != carried.id)
+                throw new Exception("Dropping cassette loses identity or remaining inventory in player");
+            Call("SaveNow", false);
+            game.ContinueGame();
+            var floor = game.CurrentSave.floorCassettes.Single();
+            if (floor.cassette.id != dropped.id || !floor.cassette.placementRewardClaimed ||
+                game.GetComponentsInChildren<VhsPileCassette>().Count(view => view.CassetteId == dropped.id) != 1)
+                throw new Exception("Player does not restore floor cassette object and properties");
+            var visitor = new VisitorData { id = "player-order", hasReadOrder = true, patienceRemaining = 999 };
+            visitor.totalByGenre[0] = visitor.remainingByGenre[0] = 1;
+            visitor.totalByGenre[1] = visitor.remainingByGenre[1] = 1;
+            game.CurrentSave.visitors.Clear(); game.CurrentSave.visitors.Add(visitor);
+            if (!((string)Call("BuildOrderHudText")).Contains("Комедия: 0/1")) throw new Exception("Player order starts with nonzero delivered count");
+            Call("InteractWithCounter");
+            if (!((string)Call("BuildOrderHudText")).Contains("Комедия: 1/1")) throw new Exception("Player HUD does not count delivered cassette");
+            // Keep a carried tape in the visual capture to check the hand anchor.
+            game.CurrentSave.hands.Add(new CassetteData { id = "player-hand-preview", genre = CassetteGenre.Action });
+            Call("RefreshHandsVisual");
+            return 4;
         }
     }
 }

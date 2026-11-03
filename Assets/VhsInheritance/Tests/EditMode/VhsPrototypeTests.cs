@@ -31,6 +31,8 @@ namespace VhsInheritance.Tests
             };
             source.tutorialFlagsShown.Add("day_wasd");
             source.pile.Add(new CassetteData { id = "cassette", genre = CassetteGenre.Comedy });
+            source.floorCassettes.Add(new FloorCassetteData { x = -2.25f, y = 1.5f,
+                cassette = new CassetteData { id = "dropped", genre = CassetteGenre.Action, placementRewardClaimed = true } });
 
             string json = JsonUtility.ToJson(source);
             VhsSaveData restored = JsonUtility.FromJson<VhsSaveData>(json);
@@ -40,6 +42,10 @@ namespace VhsInheritance.Tests
             Assert.That(restored.machineOverflow, Is.EqualTo(17));
             Assert.That(restored.pile[0].genre, Is.EqualTo(CassetteGenre.Comedy));
             Assert.That(restored.tutorialFlagsShown, Does.Contain("day_wasd"));
+            Assert.That(restored.floorCassettes[0].cassette.id, Is.EqualTo("dropped"));
+            Assert.That(restored.floorCassettes[0].cassette.placementRewardClaimed, Is.True);
+            Assert.That(restored.floorCassettes[0].x, Is.EqualTo(-2.25f));
+            Assert.That(restored.floorCassettes[0].y, Is.EqualTo(1.5f));
         }
 
         [Test]

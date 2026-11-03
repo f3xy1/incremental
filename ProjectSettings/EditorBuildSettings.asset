@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/VhsInheritance/Scenes/VhsMainMenu.unity
+    guid: 82fe421b370c50148ab8e47048192b23
+  - enabled: 1
     path: Assets/VhsInheritance/Scenes/VhsSalon.unity
     guid: 1edb56e35541a2c49a5e52805973a7ab
   m_configObjects:
