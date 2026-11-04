@@ -76,6 +76,19 @@ namespace VhsInheritance.Editor
             AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
         }
 
+        [MenuItem("Tools/VHS Prototype/Create Upgrade Tree")]
+        public static void CreateUpgradeTree()
+        {
+            if (EditorApplication.isPlaying) throw new System.InvalidOperationException("Stop Play before editing upgrade UI.");
+            var game = Object.FindAnyObjectByType<VhsGameController>();
+            if (game == null) throw new System.InvalidOperationException("Open VhsSalon before creating the upgrade tree.");
+            game.AuthorUpgradeTreeInPlace();
+            PersistVisualAssets(game.gameObject.scene);
+            EditorSceneManager.MarkSceneDirty(game.gameObject.scene);
+            EditorSceneManager.SaveScene(game.gameObject.scene);
+            AssetDatabase.SaveAssets();
+        }
+
         // Store code-drawn UI sprites as ordinary imported PNG assets, with their slicing metadata.
         private static void PersistVisualAssets(Scene scene)
         {

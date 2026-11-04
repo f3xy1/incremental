@@ -9,6 +9,71 @@ namespace VhsInheritance
         private static Sprite rounded;
         private static Sprite border;
         private static readonly Dictionary<UpgradeType, Sprite> Icons = new Dictionary<UpgradeType, Sprite>();
+        private static readonly Dictionary<string, Sprite> StageIcons = new Dictionary<string, Sprite>();
+        private static Sprite circle;
+
+        public static Sprite Circle()
+        {
+            if (circle != null) return circle;
+            const int size = 128;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+                pixels[y * size + x] = new Color(1, 1, 1, Mathf.Clamp01(63 - Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), Vector2.one * 64)));
+            circle = Sprite.Create(Texture(pixels, size), new Rect(0, 0, size, size), Vector2.one * 0.5f, 100);
+            circle.name = "UpgradeTree_Circle";
+            return circle;
+        }
+
+        // The roman numeral and pictogram are one permanent sprite, not text over an icon.
+        public static Sprite UpgradeStageIcon(UpgradeType type, int stage)
+        {
+            string key = type + "_" + stage;
+            if (StageIcons.TryGetValue(key, out var sprite) && sprite != null) return sprite;
+            const int size = 128;
+            var pixels = new Color[size * size];
+            var icon = UpgradeIcon(type).texture.GetPixels();
+            for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++) pixels[(y + 48) * size + x + 32] = icon[y * 64 + x];
+            void Stroke(Vector2 a, Vector2 b)
+            {
+                Vector2 delta = b - a;
+                for (int y = 8; y < 44; y++)
+                for (int x = 10; x < 118; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    float t = Mathf.Clamp01(Vector2.Dot(p - a, delta) / Mathf.Max(delta.sqrMagnitude, 0.001f));
+                    float alpha = Mathf.Clamp01(2.4f - Vector2.Distance(p, a + t * delta));
+                    if (alpha > pixels[y * size + x].a) pixels[y * size + x] = new Color(1, 1, 1, alpha);
+                }
+            }
+            string roman = VhsUpgradeTree.Roman(stage);
+            float start = 64 - (roman.Length - 1) * 9;
+            for (int i = 0; i < roman.Length; i++)
+            {
+                float x = start + i * 18;
+                if (roman[i] == 'I')
+                {
+                    Stroke(new Vector2(x, 15), new Vector2(x, 35));
+                    Stroke(new Vector2(x - 5, 15), new Vector2(x + 5, 15));
+                    Stroke(new Vector2(x - 5, 35), new Vector2(x + 5, 35));
+                }
+                else if (roman[i] == 'V')
+                {
+                    Stroke(new Vector2(x - 6, 35), new Vector2(x, 15));
+                    Stroke(new Vector2(x, 15), new Vector2(x + 6, 35));
+                }
+                else
+                {
+                    Stroke(new Vector2(x - 6, 35), new Vector2(x + 6, 15));
+                    Stroke(new Vector2(x - 6, 15), new Vector2(x + 6, 35));
+                }
+            }
+            sprite = Sprite.Create(Texture(pixels, size), new Rect(0, 0, size, size), Vector2.one * 0.5f, 100);
+            sprite.name = "UpgradeTree_" + key;
+            StageIcons[key] = sprite;
+            return sprite;
+        }
 
         public static Sprite RoundedPanel()
         {

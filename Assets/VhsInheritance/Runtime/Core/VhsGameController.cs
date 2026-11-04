@@ -54,18 +54,6 @@ namespace VhsInheritance
             [NonSerialized] public ShelfRuntime shelf;
         }
 
-        [Serializable]
-        private sealed class UpgradeRowUI
-        {
-            public UpgradeType type;
-            public UnityEngine.UI.Image icon;
-            public TextMeshProUGUI title;
-            public TextMeshProUGUI level;
-            public TextMeshProUGUI effect;
-            public UnityEngine.UI.Button buyButton;
-            public TextMeshProUGUI buyLabel;
-        }
-
         private static readonly Color UiInk = new Color32(48, 39, 53, 255);
         private static readonly Color UiCream = new Color32(48, 39, 53, 255);
         private static readonly Color UiTeal = new Color32(88, 74, 108, 255);
@@ -86,7 +74,6 @@ namespace VhsInheritance
         [SerializeField] private List<InteractionTarget> interactions = new List<InteractionTarget>();
         private readonly List<Rect> navigationObstacles = new List<Rect>();
         [SerializeField] private List<GameObject> visitorVisuals = new List<GameObject>();
-        private readonly Dictionary<UpgradeType, UpgradeRowUI> upgradeRows = new Dictionary<UpgradeType, UpgradeRowUI>();
         private readonly Queue<KeyValuePair<string, string>> tutorialQueue = new Queue<KeyValuePair<string, string>>();
         [SerializeField] private Rect walkableBounds = new Rect(-9f, -4.8f, 18f, 8.05f);
 
@@ -185,7 +172,7 @@ namespace VhsInheritance
         [SerializeField] private Transform televisionScreen;
         [SerializeField] private float nightZoomSize = 1.25f;
         [SerializeField] private VhsNameDialog saveNameDialog;
-        [SerializeField] private List<UpgradeRowUI> authoredUpgradeRows = new List<UpgradeRowUI>();
+        [SerializeField] private VhsUpgradeTree upgradeTree;
         [SerializeField] private List<UiBinding> buttonBindings = new List<UiBinding>();
         private Vector3 cameraHomePosition;
         private Quaternion cameraHomeRotation;
@@ -271,7 +258,7 @@ namespace VhsInheritance
             }
             foreach (var target in interactions)
                 if (target.kind == InteractionKind.Shelf) target.shelf = shelves.Find(x => x.genre == target.shelfGenre);
-            foreach (var row in authoredUpgradeRows) upgradeRows[row.type] = row;
+            if (upgradeTree != null) upgradeTree.Initialize(this);
             foreach (var binding in buttonBindings)
             {
                 var captured = binding;
@@ -1556,24 +1543,15 @@ namespace VhsInheritance
                 return;
             }
             upgradeMoneyText.text = $"${save.totalMoney}";
-            foreach (KeyValuePair<UpgradeType, UpgradeRowUI> pair in upgradeRows)
-            {
-                UpgradeTrack track = config.GetTrack(pair.Key);
-                UpgradeRowUI row = pair.Value;
-                if (track == null)
-                {
-                    row.buyButton.interactable = false;
-                    continue;
-                }
-                int level = UpgradeLevel(pair.Key);
-                int cost = track.CostForNextLevel(level);
-                bool maxed = cost < 0 || level >= track.values.Count - 1;
-                row.title.text = track.title;
-                row.level.text = $"Ступень {level + 1}/{track.values.Count} · {track.EffectAt(level)}";
-                row.effect.text = maxed ? "Максимум" : "Далее: " + track.EffectAt(level + 1);
-                row.buyLabel.text = maxed ? "МАКС" : "$" + cost;
-                row.buyButton.interactable = !maxed && save.totalMoney >= cost;
-            }
+            if (upgradeTree != null) upgradeTree.Refresh();
+        }
+
+        public bool TryPurchaseUpgrade(UpgradeType type, int targetLevel)
+        {
+            if (save == null || phase != GamePhase.MorningPrep || targetLevel != UpgradeLevel(type) + 1) return false;
+            int previous = UpgradeLevel(type);
+            PurchaseUpgrade(type);
+            return UpgradeLevel(type) > previous;
         }
 
         private void PurchaseUpgrade(UpgradeType type)

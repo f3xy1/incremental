@@ -378,38 +378,35 @@ namespace VhsInheritance
             var card = VhsUIFactory.Panel("Card", upgradePanel.transform, UiPaper, Vector2.one * 0.5f,
                 Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, new Vector2(1580, 950));
             UiLabel(card.transform, "Caption", "УТРЕННЯЯ ПОДГОТОВКА", 17, 48, 26, 650, 28, UiTeal, true);
-            UiLabel(card.transform, "Header", "Сделайте салон своим", 39, 48, 66, 940, 54, UiCream, true);
+            UiLabel(card.transform, "Header", "Улучшения салона", 39, 48, 66, 940, 54, UiCream, true);
             upgradeMoneyText = UiLabel(card.transform, "Money", "$0", 34, 1250, 51, 275, 62, UiGold, true);
             upgradeMoneyText.alignment = TextAlignmentOptions.MidlineRight;
-            RectTransform gridRect = VhsUIFactory.Rect("UpgradeGrid", card.transform, new Vector2(0, 1), new Vector2(0, 1),
-                new Vector2(0, 1), new Vector2(48, -148), new Vector2(1484, 700));
-            var grid = gridRect.gameObject.AddComponent<UnityEngine.UI.GridLayoutGroup>();
-            grid.cellSize = new Vector2(730, 124);
-            grid.spacing = new Vector2(24, 16);
-            grid.constraint = UnityEngine.UI.GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 2;
-            for (int i = 0; i < 10; i++)
-            {
-                UpgradeType type = (UpgradeType)i;
-                UpgradeTrack track = config.GetTrack(type);
-                var row = VhsUIFactory.Panel(type + "Row", gridRect, UiSurface, Vector2.zero, Vector2.zero,
-                    Vector2.one * 0.5f, Vector2.zero, new Vector2(730, 124));
-                var tile = UiBox("IconTile", row.transform, 18, 24, 70, 76, new Color32(194, 171, 211, 255));
-                var icon = UiBox("Icon", tile.transform, 12, 13, 46, 46, track.iconColor);
-                icon.sprite = VhsVectorArt.UpgradeIcon(type);
-                icon.type = UnityEngine.UI.Image.Type.Simple;
-                icon.raycastTarget = false;
-                var title = UiLabel(row.transform, "Title", track.title, 23, 108, 16, 425, 32, UiCream, true);
-                var level = UiLabel(row.transform, "Level", "", 17, 108, 49, 425, 28, UiMuted);
-                var effect = UiLabel(row.transform, "Effect", "", 19, 108, 81, 425, 27, UiTeal);
-                var buy = UiAction(row.transform, "Buy", "$0", 550, 32, 160, 58, UiPink, UiInk, out var buyLabel);
-                BindButton(buy, "Upgrade", (int)type);
-                var authored = new UpgradeRowUI { type = type, icon = icon, title = title, level = level, effect = effect, buyButton = buy, buyLabel = buyLabel };
-                authoredUpgradeRows.Add(authored);
-            }
-            UiLabel(card.transform, "Hint", "Покупки доступны утром. E или Esc — вернуться в салон.", 20, 48, 858, 1070, 46, UiMuted);
+            upgradeTree = VhsUpgradeTree.Author(card.transform, this, config);
+            UiLabel(card.transform, "Hint", "Наведите курсор на ступень · E или Esc — вернуться в салон", 20, 48, 858, 1070, 46, UiMuted);
             BindButton(UiAction(card.transform, "Close", "Вернуться в салон", 1240, 855, 292, 58, UiTeal, UiPaper, out _), "CloseUpgrades");
             upgradePanel.SetActive(false);
+        }
+
+        public void AuthorUpgradeTreeInPlace()
+        {
+            if (UnityEditor.EditorApplication.isPlaying) throw new System.InvalidOperationException("Stop Play before editing upgrade UI.");
+            var card = upgradePanel.transform.Find("Card");
+            if (card == null) throw new System.InvalidOperationException("Upgrade card is missing.");
+            card.Find("Header").GetComponent<TextMeshProUGUI>().text = "Улучшения салона";
+            card.Find("Hint").GetComponent<TextMeshProUGUI>().text = "Наведите курсор на ступень · E или Esc — вернуться в салон";
+            if (upgradeTree != null)
+            {
+                upgradeTree.AuthorTooltipLayoutInPlace();
+                upgradeTree.AuthorConnectionsInPlace();
+                return;
+            }
+            UnityEditor.Undo.RecordObject(this, "Replace upgrade rows with tree");
+            buttonBindings.RemoveAll(binding => binding.action == "Upgrade");
+            var oldGrid = card.Find("UpgradeGrid");
+            if (oldGrid != null) UnityEditor.Undo.DestroyObjectImmediate(oldGrid.gameObject);
+            upgradeTree = VhsUpgradeTree.Author(card, this, config);
+            UnityEditor.Undo.RegisterCreatedObjectUndo(upgradeTree.gameObject, "Create upgrade tree");
+            UnityEditor.EditorUtility.SetDirty(this);
         }
 
         private static UnityEngine.UI.Image UiBox(string name, Transform parent, float x, float y, float width, float height, Color color)
