@@ -91,7 +91,7 @@ public static class VhsUpgradeTreeAcceptance
         game.CurrentSave.totalMoney = 200;
         Call(game, "OpenUpgradeMenu");
         var tree = game.GetComponentInChildren<VhsUpgradeTree>(true);
-        Check(tree != null && tree.Nodes.Count == 24, "Tree contains configured stages in all ten tracks");
+        Check(tree != null && tree.Nodes.Count == 27, "Tree contains configured stages in all ten tracks");
         Check(tree.Nodes.Select(node => node.Upgrade).Distinct().Count() == 10, "All ten upgrade branches exist");
         Check(tree.Nodes.Select(node => node.Sector).Distinct().Count() == 4, "Four sectors exist");
         Check(tree.transform.parent.Find("UpgradeGrid") == null, "Old list is removed");
@@ -99,7 +99,7 @@ public static class VhsUpgradeTreeAcceptance
             "Exactly one EventSystem");
         Check(tree.Nodes.All(node => AssetDatabase.Contains(node.transform.Find("IconAndRoman").GetComponent<UnityEngine.UI.Image>().sprite)),
             "Icon and roman numeral use saved sprite assets");
-        checks.Add("Four sectors, ten branches, 24 stages, saved composite sprites, one EventSystem");
+        checks.Add("Four sectors, ten branches, 27 stages, saved composite sprites, one EventSystem");
 
         var capacity = tree.Nodes.Where(node => node.Upgrade == UpgradeType.CarryCapacity).OrderBy(node => node.TargetLevel).ToArray();
         Check(capacity.Length == 3 && !capacity[0].Button.interactable && capacity[1].Button.interactable && !capacity[2].Button.interactable,
@@ -144,7 +144,19 @@ public static class VhsUpgradeTreeAcceptance
         checks.Add("Affordability guard and purchased stages persist after save/load");
 
         game.CurrentSave.totalMoney = 10000; tree.Refresh();
-        foreach (var node in tree.Nodes.Where(node => node.Upgrade != UpgradeType.CarryCapacity).OrderBy(node => node.TargetLevel))
+        var assistant = tree.Nodes.Where(node => node.Upgrade == UpgradeType.CounterAssistant).OrderBy(node => node.TargetLevel).ToArray();
+        Check(assistant.Length == 4 && assistant[0].Button.interactable && assistant.Skip(1).All(node => !node.Button.interactable),
+            "Assistant training starts locked");
+        Check(!game.TryPurchaseUpgrade(UpgradeType.CounterAssistant, 2), "Cannot train the assistant before hiring");
+        foreach (var stage in assistant)
+        {
+            Check(stage.Button.interactable && game.TryPurchaseUpgrade(stage.Upgrade, stage.TargetLevel), "Buy assistant stage " + stage.TargetLevel);
+            Check(!stage.Button.interactable, "Cannot buy an owned assistant stage again");
+        }
+        game.ContinueGame(); Call(game, "OpenUpgradeMenu");
+        Check(game.CurrentSave.upgradeLevels[(int)UpgradeType.CounterAssistant] == 4, "Assistant training persists after reloading the save");
+        checks.Add("Assistant has four sequential stages that persist after reload");
+        foreach (var node in tree.Nodes.Where(node => node.Upgrade != UpgradeType.CarryCapacity && node.Upgrade != UpgradeType.CounterAssistant).OrderBy(node => node.TargetLevel))
             if (node.TargetLevel > 0) Check(game.TryPurchaseUpgrade(node.Upgrade, node.TargetLevel), "Tree can purchase " + node.Upgrade + " " + node.TargetLevel);
         Check(game.CurrentSave.upgradeLevels.Skip(1).SequenceEqual(game.Config.upgrades.Skip(1).Select(track => track.values.Count - 1)),
             "Every other branch reaches configured maximum");
@@ -170,6 +182,9 @@ public static class VhsUpgradeTreeAcceptance
                 "Tooltip leaves central placeholder visible");
         }
         checks.Add("Every tooltip fits its full text and leaves all stages and central hub visible");
+        tree.HideDetails(tree.Hovered);
+        Point(assistant[3]); yield return Frames();
+        Check(tree.Hovered == assistant[3], "Pointer enters the final assistant stage");
         InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(10, 10) }); yield return Frames();
         Check(tree.Hovered == null && !tip.gameObject.activeSelf, "Pointer exit hides tooltip and sector heading");
         checks.Add("All ten tracks purchase correctly; other sector and pointer exit work");

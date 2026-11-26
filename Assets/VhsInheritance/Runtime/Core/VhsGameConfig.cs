@@ -51,6 +51,19 @@ namespace VhsInheritance
         }
     }
 
+    [Serializable]
+    public struct AssistantStats
+    {
+        [Min(0.1f)] public float moveSpeed;
+        [Min(0.1f)] public float deliveryCooldown;
+
+        public AssistantStats(float moveSpeed, float deliveryCooldown)
+        {
+            this.moveSpeed = moveSpeed;
+            this.deliveryCooldown = deliveryCooldown;
+        }
+    }
+
     [CreateAssetMenu(fileName = "VhsGameConfig", menuName = "VHS Inheritance/Game Balance Config")]
     public sealed class VhsGameConfig : ScriptableObject
     {
@@ -77,8 +90,7 @@ namespace VhsInheritance
         public int[] orderMaximumByDay = { 3, 5, 7, 10 };
 
         [Header("Assistant")]
-        [Min(0.1f)] public float assistantMoveSpeed = 2.4f;
-        [Min(0.1f)] public float assistantActionCooldown = 5f;
+        public AssistantStats[] assistantTiers = DefaultAssistantTiers();
         [Min(0.1f)] public float pathGridCellSize = 0.5f;
 
         [Header("Upgrade Tracks")]
@@ -125,6 +137,20 @@ namespace VhsInheritance
             return track == null ? 0 : track.ClampLevel(levels[index]);
         }
 
+        public AssistantStats GetAssistantStats(int level)
+        {
+            int index = Mathf.Max(0, level - 1);
+            return assistantTiers != null && index < assistantTiers.Length
+                ? assistantTiers[index]
+                : DefaultAssistantTiers()[Mathf.Min(index, 3)];
+        }
+
+        private static AssistantStats[] DefaultAssistantTiers()
+        {
+            return new[] { new AssistantStats(1.2f, 14f), new AssistantStats(1.8f, 14f),
+                new AssistantStats(1.8f, 8f), new AssistantStats(2.4f, 5f) };
+        }
+
         public void ResetToPrototypeDefaults()
         {
             dayDurationSeconds = 480f;
@@ -143,8 +169,7 @@ namespace VhsInheritance
             baseOrderPayout = 2f;
             uniqueGenrePayoutBonus = 0.1f;
             orderMaximumByDay = new[] { 3, 5, 7, 10 };
-            assistantMoveSpeed = 2.4f;
-            assistantActionCooldown = 5f;
+            assistantTiers = DefaultAssistantTiers();
             pathGridCellSize = 0.5f;
             loreFragments = new[]
             {
@@ -164,7 +189,8 @@ namespace VhsInheritance
                 Track(UpgradeType.OrderPayout, "Доход с заказов", "Множитель оплаты", new[] { 1f, 1.25f, 1.5f, 1.8f }, new[] { 50, 100, 180 }, new[] { "x1.00", "x1.25", "x1.50", "x1.80" }, "#FFD166"),
                 Track(UpgradeType.Signage, "Вывеска", "Посетители приходят чаще", new[] { 1f, 0.85f, 0.70f, 0.55f }, new[] { 35, 75, 130 }, new[] { "Обычная", "+15% чаще", "+30% чаще", "+45% чаще" }, "#EF476F"),
                 Track(UpgradeType.VisitorPatience, "Время ожидания", "Терпение посетителей", new[] { 45f, 55f, 65f, 75f }, new[] { 30, 70, 120 }, new[] { "45 секунд", "55 секунд", "65 секунд", "75 секунд" }, "#118AB2"),
-                Track(UpgradeType.CounterAssistant, "Помощник", "Сам носит часть заказов", new[] { 0f, 1f }, new[] { 180 }, new[] { "Нет помощника", "Помощник нанят" }, "#8BD3DD"),
+                Track(UpgradeType.CounterAssistant, "Помощник", "Сам носит часть заказов", new[] { 0f, 1f, 2f, 3f, 4f },
+                    new[] { 180, 85, 120, 170 }, new[] { "Нет помощника", "Стажёр", "Быстрый шаг", "Меньше отдыха", "Опытный помощник" }, "#8BD3DD"),
                 Track(UpgradeType.AudioCassettes, "Аудиокассеты", "Новый тип и полка", new[] { 0f, 1f }, new[] { 150 }, new[] { "Закрыто", "Аудио открыто" }, "#F78C6B")
             };
         }

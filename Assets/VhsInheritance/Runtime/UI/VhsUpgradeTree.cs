@@ -100,9 +100,12 @@ namespace VhsInheritance
             var track = game.Config.GetTrack(node.Upgrade);
             int current = game.Config.UpgradeLevel(game.CurrentSave.upgradeLevels, node.Upgrade);
             int cost = node.TargetLevel > 0 ? track.CostForNextLevel(node.TargetLevel - 1) : 0;
-            tooltipTitle.text = track.title;
-            tooltipDescription.text = Description(node.Upgrade);
-            tooltipEffect.text = node.TargetLevel == 0 ? track.EffectAt(0) : track.EffectAt(node.TargetLevel - 1) + "  →  " + track.EffectAt(node.TargetLevel);
+            bool assistant = node.Upgrade == UpgradeType.CounterAssistant;
+            tooltipTitle.text = assistant && node.TargetLevel > 1 ? track.EffectAt(node.TargetLevel) : track.title;
+            tooltipDescription.text = assistant
+                ? "Носит по одной кассете. Ниже — скорость ходьбы и пауза после доставки."
+                : Description(node.Upgrade);
+            tooltipEffect.text = node.TargetLevel == 0 ? EffectAt(track, 0) : EffectAt(track, node.TargetLevel - 1) + "  →  " + EffectAt(track, node.TargetLevel);
             tooltipPrice.text = cost == 0 ? "БАЗА" : "$" + cost;
             tooltipPrice.color = node.SectorColor;
             tooltipEffect.color = node.SectorColor;
@@ -110,6 +113,13 @@ namespace VhsInheritance
                 node.TargetLevel > current + 1 ? "Сначала откройте предыдущую ступень" :
                 game.CurrentSave.totalMoney < cost ? "Недостаточно денег" :
                 game.CurrentPhase != GamePhase.MorningPrep ? "Покупки доступны утром" : "Нажмите на кружок, чтобы купить";
+        }
+
+        private string EffectAt(UpgradeTrack track, int level)
+        {
+            if (track.type != UpgradeType.CounterAssistant || level == 0) return track.EffectAt(level);
+            AssistantStats stats = game.Config.GetAssistantStats(level);
+            return $"{stats.moveSpeed:0.#} ед/с · {stats.deliveryCooldown:0.#} с";
         }
 
         public static string Roman(int value)

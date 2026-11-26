@@ -47,22 +47,7 @@ namespace VhsInheritance
                     {
                         int number = level - firstLevel + 1;
                         Vector2 position = new Vector2(direction * (242 + (number - 1) * 139), y);
-                        tree.AddLine(type + "To" + number, previous, position, s, b, level, colors[s]);
-                        var nodeRect = VhsUIFactory.Rect(type + "_" + Roman(number), root, Vector2.one * 0.5f,
-                            Vector2.one * 0.5f, Vector2.one * 0.5f, position, Vector2.one * 78);
-                        var halo = Image("Halo", nodeRect, Vector2.zero, Vector2.one * 98, VhsVectorArt.Circle(), Color.clear);
-                        var rim = Image("Rim", nodeRect, Vector2.zero, Vector2.one * 78, VhsVectorArt.Circle(), colors[s]);
-                        rim.raycastTarget = true;
-                        var fill = Image("Fill", nodeRect, Vector2.zero, Vector2.one * 70, VhsVectorArt.Circle(), new Color32(247, 243, 236, 255));
-                        var icon = Image("IconAndRoman", nodeRect, Vector2.zero, Vector2.one * 66,
-                            VhsVectorArt.UpgradeStageIcon(type, number), colors[s]);
-                        var button = nodeRect.gameObject.AddComponent<UnityEngine.UI.Button>();
-                        button.targetGraphic = fill;
-                        button.transition = UnityEngine.UI.Selectable.Transition.None;
-                        button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Automatic };
-                        var node = nodeRect.gameObject.AddComponent<VhsUpgradeNode>();
-                        node.Configure(type, level, number, s, b, colors[s], button, halo, rim, fill, icon);
-                        tree.nodes.Add(node);
+                        tree.AddStage(type, level, number, s, b, colors[s], previous, position);
                         previous = position;
                     }
                 }
@@ -84,6 +69,53 @@ namespace VhsInheritance
             tip.gameObject.SetActive(false);
             tree.AuthorConnectionsInPlace();
             return tree;
+        }
+
+        public void AuthorAssistantStagesInPlace(VhsGameConfig config)
+        {
+            var track = config.GetTrack(UpgradeType.CounterAssistant);
+            var previous = nodes.Find(node => node.Upgrade == UpgradeType.CounterAssistant && node.TargetLevel == 1);
+            if (previous == null) return;
+            UnityEditor.Undo.RecordObject(this, "Extend assistant upgrades");
+            for (int level = 2; level < track.values.Count; level++)
+            {
+                var existing = nodes.Find(node => node.Upgrade == UpgradeType.CounterAssistant && node.TargetLevel == level);
+                if (existing != null)
+                {
+                    previous = existing;
+                    continue;
+                }
+
+                Vector2 start = ((RectTransform)previous.transform).anchoredPosition;
+                int lineIndex = connections.Count;
+                previous = AddStage(UpgradeType.CounterAssistant, level, level, previous.Sector, previous.Branch,
+                    previous.SectorColor, start, start + Vector2.left * 139f);
+                var line = connections[lineIndex].image.gameObject;
+                UnityEditor.Undo.RegisterCreatedObjectUndo(line, "Connect assistant upgrade");
+                UnityEditor.Undo.RegisterCreatedObjectUndo(previous.gameObject, "Create assistant upgrade");
+                line.transform.SetSiblingIndex(0);
+            }
+        }
+
+        private VhsUpgradeNode AddStage(UpgradeType type, int level, int number, int sector, int branch, Color color,
+            Vector2 from, Vector2 position)
+        {
+            AddLine(type + "To" + number, from, position, sector, branch, level, color);
+            var nodeRect = VhsUIFactory.Rect(type + "_" + Roman(number), transform, Vector2.one * 0.5f,
+                Vector2.one * 0.5f, Vector2.one * 0.5f, position, Vector2.one * 78);
+            var halo = Image("Halo", nodeRect, Vector2.zero, Vector2.one * 98, VhsVectorArt.Circle(), Color.clear);
+            var rim = Image("Rim", nodeRect, Vector2.zero, Vector2.one * 78, VhsVectorArt.Circle(), color);
+            rim.raycastTarget = true;
+            var fill = Image("Fill", nodeRect, Vector2.zero, Vector2.one * 70, VhsVectorArt.Circle(), new Color32(247, 243, 236, 255));
+            var icon = Image("IconAndRoman", nodeRect, Vector2.zero, Vector2.one * 66, VhsVectorArt.UpgradeStageIcon(type, number), color);
+            var button = nodeRect.gameObject.AddComponent<UnityEngine.UI.Button>();
+            button.targetGraphic = fill;
+            button.transition = UnityEngine.UI.Selectable.Transition.None;
+            button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Automatic };
+            var node = nodeRect.gameObject.AddComponent<VhsUpgradeNode>();
+            node.Configure(type, level, number, sector, branch, color, button, halo, rim, fill, icon);
+            nodes.Add(node);
+            return node;
         }
 
         public void AuthorConnectionsInPlace()

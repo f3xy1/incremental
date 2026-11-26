@@ -83,6 +83,8 @@ namespace VhsInheritance
         [SerializeField] private Camera gameCamera;
         [SerializeField] private Light2D globalLight;
         [SerializeField] private Transform worldRoot;
+        [SerializeField] private SpriteRenderer salonBackground;
+        [SerializeField] private SpriteRenderer salonVignette;
         [SerializeField] private Transform pileVisualRoot;
         [SerializeField] private Transform player;
         [SerializeField] private SpriteRenderer playerRenderer;
@@ -177,6 +179,8 @@ namespace VhsInheritance
         private Vector3 cameraHomePosition;
         private Quaternion cameraHomeRotation;
         private float cameraHomeSize;
+        private float backdropAspect;
+        private Rect playerWalkableBounds;
         private CircleCollider2D playerFeet;
 
         [Serializable]
@@ -191,6 +195,60 @@ namespace VhsInheritance
         {
             gameCamera.transform.SetPositionAndRotation(cameraHomePosition, cameraHomeRotation);
             gameCamera.orthographicSize = cameraHomeSize;
+        }
+
+        private void UpdateBackdrop()
+        {
+            float aspect = gameCamera.aspect;
+            if (Mathf.Approximately(backdropAspect, aspect)) return;
+
+            backdropAspect = aspect;
+            FitBackdrop(cameraHomeSize, aspect);
+            UpdatePlayerWalkableBounds(aspect);
+        }
+
+        private void UpdatePlayerWalkableBounds(float aspect)
+        {
+            Bounds spriteBounds = playerRenderer.bounds;
+            float halfWidth = cameraHomeSize * aspect;
+            float bottomOverhang = player.position.y - spriteBounds.min.y;
+
+            playerWalkableBounds = walkableBounds;
+            playerWalkableBounds.xMin = Mathf.Min(walkableBounds.xMin, cameraHomePosition.x - halfWidth + spriteBounds.extents.x);
+            playerWalkableBounds.xMax = Mathf.Max(walkableBounds.xMax, cameraHomePosition.x + halfWidth - spriteBounds.extents.x);
+            playerWalkableBounds.yMin = Mathf.Min(walkableBounds.yMin, cameraHomePosition.y - cameraHomeSize + bottomOverhang);
+
+            if (save != null) player.position = KeepPlayerInsideFloor(player.position);
+        }
+
+        private Vector2 KeepPlayerInsideFloor(Vector2 point)
+        {
+            Vector2 inside = new Vector2(
+                Mathf.Clamp(point.x, playerWalkableBounds.xMin, playerWalkableBounds.xMax),
+                Mathf.Clamp(point.y, playerWalkableBounds.yMin, playerWalkableBounds.yMax));
+            return point == inside || CanPlayerStand(inside) ? inside : (Vector2)playerSpawn.position;
+        }
+
+        private void FitBackdrop(float orthographicSize, float viewportAspect = 0f)
+        {
+            if (salonBackground == null || salonBackground.sprite == null) return;
+
+            float viewportHeight = orthographicSize * 2f;
+            Vector2 size = salonBackground.sprite.bounds.size;
+            size *= Mathf.Max(1f, viewportHeight / size.y);
+            size.x = Mathf.Max(size.x, viewportHeight * viewportAspect);
+
+            SetBackdropLayerSize(salonBackground, size);
+            SetBackdropLayerSize(salonVignette, size);
+            SetBackdropLayerSize(nightTintRenderer, size);
+        }
+
+        private static void SetBackdropLayerSize(SpriteRenderer renderer, Vector2 size)
+        {
+            if (renderer == null || renderer.sprite == null) return;
+
+            Vector2 spriteSize = renderer.sprite.bounds.size;
+            renderer.transform.localScale = new Vector3(size.x / spriteSize.x, size.y / spriteSize.y, renderer.transform.localScale.z);
         }
 
         private void InvokeUi(UiBinding binding)
@@ -250,6 +308,7 @@ namespace VhsInheritance
             cameraHomePosition = gameCamera.transform.position;
             cameraHomeRotation = gameCamera.transform.rotation;
             cameraHomeSize = gameCamera.orthographicSize;
+            UpdateBackdrop();
             playerFeet = player.GetComponent<CircleCollider2D>();
             foreach (var collider in fixtureColliders)
             {
@@ -279,6 +338,7 @@ namespace VhsInheritance
 
         private void Update()
         {
+            UpdateBackdrop();
             UpdateTutorialToast();
             PulseMachine();
 
@@ -530,7 +590,7 @@ namespace VhsInheritance
             Time.timeScale = 1f;
             RestoreCamera();
             hudRoot.SetActive(true);
-            player.position = new Vector3(save.playerX, save.playerY, 0f);
+            player.position = KeepPlayerInsideFloor(new Vector2(save.playerX, save.playerY));
             SetPhase(save.phase, false);
             RefreshAllShelfVisuals();
             RefreshPileVisual();
@@ -591,7 +651,7 @@ namespace VhsInheritance
             save.foreignCassetteReceivedToday = false;
             save.foreignCassetteWatchedToday = false;
             AddVisitor();
-            assistantCooldown = 1.2f;
+            assistantCooldown = config.GetAssistantStats(UpgradeLevel(UpgradeType.CounterAssistant)).deliveryCooldown;
             assistantState = AssistantState.Idle;
             assistantHeldCassette = null;
             save.assistantHeldCassette = null;
@@ -1136,7 +1196,8 @@ namespace VhsInheritance
 
         private void UpdateAssistant(float deltaTime)
         {
-            bool unlocked = IsUpgradeUnlocked(UpgradeType.CounterAssistant);
+            int level = UpgradeLevel(UpgradeType.CounterAssistant);
+            bool unlocked = level > 0;
             assistantObject.SetActive(unlocked && phase == GamePhase.DayPlay);
             if (!unlocked)
             {
@@ -1153,7 +1214,8 @@ namespace VhsInheritance
                 return;
             }
 
-            if (MoveAssistantAlongPath(deltaTime))
+            AssistantStats stats = config.GetAssistantStats(level);
+            if (MoveAssistantAlongPath(deltaTime, stats.moveSpeed))
             {
                 if (assistantState == AssistantState.ToShelf)
                 {
@@ -1181,7 +1243,7 @@ namespace VhsInheritance
                     save.assistantHeldCassette = null;
                     assistantTargetVisitorId = null;
                     assistantState = AssistantState.Idle;
-                    assistantCooldown = config.assistantActionCooldown;
+                    assistantCooldown = stats.deliveryCooldown;
                 }
             }
 
@@ -1245,14 +1307,14 @@ namespace VhsInheritance
             }
         }
 
-        private bool MoveAssistantAlongPath(float deltaTime)
+        private bool MoveAssistantAlongPath(float deltaTime, float moveSpeed)
         {
             if (assistantPath.Count == 0 || assistantPathIndex >= assistantPath.Count)
             {
                 return true;
             }
             Vector2 target = assistantPath[assistantPathIndex];
-            assistantObject.transform.position = Vector2.MoveTowards(assistantObject.transform.position, target, config.assistantMoveSpeed * deltaTime);
+            assistantObject.transform.position = Vector2.MoveTowards(assistantObject.transform.position, target, moveSpeed * deltaTime);
             if (Vector2.Distance(assistantObject.transform.position, target) < 0.04f)
             {
                 assistantPathIndex++;
@@ -1287,7 +1349,8 @@ namespace VhsInheritance
         private void OnDrawGizmosSelected()
         {
             Gizmos.color = new Color(0.45f, 0.78f, 0.69f, 0.8f);
-            Gizmos.DrawWireCube(walkableBounds.center, new Vector3(walkableBounds.width, walkableBounds.height, 0));
+            Rect bounds = Application.isPlaying ? playerWalkableBounds : walkableBounds;
+            Gizmos.DrawWireCube(bounds.center, new Vector3(bounds.width, bounds.height, 0));
             foreach (var interaction in interactions)
             {
                 if (interaction.point == null) continue;
@@ -1340,7 +1403,8 @@ namespace VhsInheritance
 
         private bool CanPlayerStand(Vector2 point)
         {
-            if (!walkableBounds.Contains(point)) return false;
+            if (point.x < playerWalkableBounds.xMin || point.x > playerWalkableBounds.xMax ||
+                point.y < playerWalkableBounds.yMin || point.y > playerWalkableBounds.yMax) return false;
             Vector2 scale = player.lossyScale;
             Vector2 offset = playerFeet != null ? playerFeet.offset * scale : new Vector2(0, 0.1f);
             float radius = playerFeet != null ? playerFeet.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y)) : 0.23f;

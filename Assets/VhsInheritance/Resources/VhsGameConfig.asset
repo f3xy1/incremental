@@ -28,8 +28,15 @@ MonoBehaviour:
   baseOrderPayout: 2
   uniqueGenrePayoutBonus: 0.1
   orderMaximumByDay: 0300000005000000070000000a000000i
-  assistantMoveSpeed: 2.4
-  assistantActionCooldown: 5
+  assistantTiers:
+  - moveSpeed: 1.2
+    deliveryCooldown: 14
+  - moveSpeed: 1.8
+    deliveryCooldown: 14
+  - moveSpeed: 1.8
+    deliveryCooldown: 8
+  - moveSpeed: 2.4
+    deliveryCooldown: 5
   pathGridCellSize: 0.5
   upgrades:
   - type: 0
@@ -150,10 +157,16 @@ MonoBehaviour:
     values:
     - 0
     - 1
-    nextLevelCosts: b4000000i
+    - 2
+    - 3
+    - 4
+    nextLevelCosts: b40000005500000078000000aa000000i
     levelEffectLabels:
     - "\u041D\u0435\u0442 \u043F\u043E\u043C\u043E\u0449\u043D\u0438\u043A\u0430"
-    - "\u041F\u043E\u043C\u043E\u0449\u043D\u0438\u043A \u043D\u0430\u043D\u044F\u0442"
+    - Стажёр
+    - Быстрый шаг
+    - Меньше отдыха
+    - Опытный помощник
     iconColor: {r: 0.54509807, g: 0.827451, b: 0.8666667, a: 1}
   - type: 9
     title: "\u0410\u0443\u0434\u0438\u043E\u043A\u0430\u0441\u0441\u0435\u0442\u044B"

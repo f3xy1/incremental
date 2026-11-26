@@ -20,6 +20,33 @@ namespace VhsInheritance.Tests
         }
 
         [Test]
+        public void AssistantStartsWeakAndImprovesThroughFourStages()
+        {
+            VhsGameConfig gameConfig = Resources.Load<VhsGameConfig>("VhsGameConfig");
+            UpgradeTrack track = gameConfig.GetTrack(UpgradeType.CounterAssistant);
+            Assert.That(track.nextLevelCosts, Is.EqualTo(new[] { 180, 85, 120, 170 }));
+            Assert.That(track.values.Count, Is.EqualTo(gameConfig.assistantTiers.Length + 1));
+
+            var starter = gameConfig.GetAssistantStats(1);
+            var faster = gameConfig.GetAssistantStats(2);
+            var rested = gameConfig.GetAssistantStats(3);
+            var veteran = gameConfig.GetAssistantStats(4);
+            Assert.That(starter.moveSpeed, Is.EqualTo(1.2f));
+            Assert.That(starter.deliveryCooldown, Is.EqualTo(14f));
+            Assert.That(faster.moveSpeed, Is.GreaterThan(starter.moveSpeed));
+            Assert.That(faster.deliveryCooldown, Is.EqualTo(starter.deliveryCooldown));
+            Assert.That(rested.moveSpeed, Is.EqualTo(faster.moveSpeed));
+            Assert.That(rested.deliveryCooldown, Is.LessThan(faster.deliveryCooldown));
+            Assert.That(veteran.moveSpeed, Is.EqualTo(2.4f));
+            Assert.That(veteran.deliveryCooldown, Is.EqualTo(5f));
+
+            var save = new VhsSaveData();
+            save.upgradeLevels[(int)UpgradeType.CounterAssistant] = 1;
+            var restored = JsonUtility.FromJson<VhsSaveData>(JsonUtility.ToJson(save));
+            Assert.That(gameConfig.UpgradeLevel(restored.upgradeLevels, UpgradeType.CounterAssistant), Is.EqualTo(1));
+        }
+
+        [Test]
         public void SaveDataRoundTripsThroughJson()
         {
             VhsSaveData source = new VhsSaveData

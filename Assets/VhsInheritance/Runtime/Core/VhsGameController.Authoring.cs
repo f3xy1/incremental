@@ -53,8 +53,7 @@ namespace VhsInheritance
             globalLight.intensity = 1f;
             globalLight.color = new Color(1f, 0.96f, 0.86f, 1f);
 
-            SpriteRenderer background = CreateSpriteObject("Salon Background", VhsSpriteFactory.Background(), Vector3.zero, -100, worldRoot);
-            background.transform.localScale = Vector3.one;
+            salonBackground = CreateSpriteObject("Salon Background", VhsSpriteFactory.Background(), Vector3.zero, -100, worldRoot);
             interactionHalo = CreateSpriteObject("Interaction Marker", VhsSpriteFactory.Shadow(), Vector3.zero, 20, worldRoot);
             interactionHalo.color = UiTeal;
             interactionHalo.transform.localScale = new Vector3(0.9f, 1.5f, 1f);
@@ -73,11 +72,11 @@ namespace VhsInheritance
             CreateDecoration("Loose Cables", VhsDecorationKind.CableCoil, new Vector3(7.25f, -0.95f, 0f), 54, Vector3.one * 0.9f);
 
             nightTintRenderer = CreateSpriteObject("Night Tint", VhsSpriteFactory.White(), new Vector3(0f, 0f, 0f), 800, worldRoot);
-            nightTintRenderer.transform.localScale = new Vector3(10.2f, 5.7f, 1f);
             nightTintRenderer.color = new Color(0.03f, 0.04f, 0.13f, 0f);
 
-            SpriteRenderer vignette = CreateSpriteObject("Painted Vignette", VhsSpriteFactory.Vignette(), Vector3.zero, 790, worldRoot);
-            vignette.color = Color.white;
+            salonVignette = CreateSpriteObject("Painted Vignette", VhsSpriteFactory.Vignette(), Vector3.zero, 790, worldRoot);
+            salonVignette.color = Color.white;
+            FitBackdrop(gameCamera.orthographicSize);
 
             SpriteRenderer counter = CreateSpriteObject("Counter", VhsSpriteFactory.Fixture(VhsFixtureKind.Counter), new Vector3(0f, 2.92f, 0f), 70, worldRoot);
             counter.transform.localScale = new Vector3(1f, 0.72f, 1f);
@@ -396,6 +395,7 @@ namespace VhsInheritance
             card.Find("Hint").GetComponent<TextMeshProUGUI>().text = "Наведите курсор на ступень · E или Esc — вернуться в салон";
             if (upgradeTree != null)
             {
+                upgradeTree.AuthorAssistantStagesInPlace(config);
                 upgradeTree.AuthorTooltipLayoutInPlace();
                 upgradeTree.AuthorConnectionsInPlace();
                 return;
