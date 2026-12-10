@@ -167,6 +167,7 @@ namespace VhsInheritance
         // Already existing cassettes must keep their identity when returned to a full basket.
         public List<CassetteData> machineStoredCassettes = new List<CassetteData>();
         public CassetteData assistantHeldCassette;
+        public FloorCassetteData assistantHeldFloorCassette;
         public float machineTimer;
         public float overflowDrainTimer;
         public float dayTimeRemaining;

@@ -147,8 +147,8 @@ namespace VhsInheritance
 
         private static AssistantStats[] DefaultAssistantTiers()
         {
-            return new[] { new AssistantStats(1.2f, 14f), new AssistantStats(1.8f, 14f),
-                new AssistantStats(1.8f, 8f), new AssistantStats(2.4f, 5f) };
+            return new[] { new AssistantStats(1.2f, 8f), new AssistantStats(1.8f, 8f),
+                new AssistantStats(1.8f, 3f), new AssistantStats(2.4f, 1f) };
         }
 
         public void ResetToPrototypeDefaults()

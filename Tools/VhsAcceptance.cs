@@ -34,6 +34,11 @@ public static class VhsAcceptance
         game.CurrentSave.visitors.Add(Visitor(genres));
     }
 
+    private static void MovePlayerToTelevision(VhsGameController game)
+    {
+        ((Transform)Field(game, "player")).position = ((Transform)Field(game, "televisionPoint")).position;
+    }
+
     public static object Run()
     {
         Check(Application.isPlaying, "Run in Play Mode");
@@ -116,7 +121,6 @@ public static class VhsAcceptance
 
         var assistantTape = Tape(CassetteGenre.Action);
         data.assistantHeldCassette = assistantTape;
-        typeof(VhsGameController).GetField("assistantHeldCassette", Private).SetValue(game, assistantTape);
         data.hands.Add(Tape(CassetteGenre.Comedy));
         Call(game, "SaveNow", false);
         game.ContinueGame();
@@ -134,6 +138,7 @@ public static class VhsAcceptance
         Call(game, "BeginNight");
         Call(game, "InteractWithDoor");
         Check(data.currentDayIndex == 1 && game.CurrentPhase == GamePhase.NightPlay, "Door locked until viewing");
+        MovePlayerToTelevision(game);
         Call(game, "InteractWithTelevision");
         Check(game.CurrentPhase == GamePhase.NightCutscene, "Television starts cutscene");
         checks.Add("Evening cassette, night transition, locked door, TV cutscene");
@@ -151,6 +156,7 @@ public static class VhsAcceptance
         Check(button.gameObject.activeSelf, "Actual playback coroutine has finished revealing lore");
         button.onClick.Invoke();
         Check(game.CurrentSave.foreignCassetteWatchedToday && game.CurrentSave.hands.All(x => !x.isForeign), "Viewed tape consumed");
+        MovePlayerToTelevision(game);
         Call(game, "InteractWithTelevision");
         Check(game.CurrentPhase == GamePhase.NightPlay, "Event does not repeat");
         int money = game.CurrentSave.totalMoney;
@@ -163,12 +169,331 @@ public static class VhsAcceptance
         return new { passed = 4, checks = new[] { "Real playback finishes", "Tape consumed and event cannot repeat", "Door -> morning day 2", "Economy, upgrades, basket and machine persisted" } };
     }
 
+    public static object TelevisionRequiresFrontApproach()
+    {
+        Check(Application.isPlaying && !string.IsNullOrEmpty(VhsSaveSystem.EditorSaveDirectory), "Run in Play Mode with an isolated save root");
+        var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
+        game.NewGame();
+        game.StartDay();
+        Call(game, "EndDay");
+        Call(game, "ProceedToEvening");
+        Call(game, "ReceiveForeignCassette");
+
+        var player = (Transform)Field(game, "player");
+        var point = (Transform)Field(game, "televisionPoint");
+        var footprint = point.parent.GetComponent<BoxCollider2D>().bounds;
+        Vector2 rear = new Vector2(footprint.center.x, footprint.max.y + 0.35f);
+        Check((bool)Call(game, "CanPlayerStand", rear) && (bool)Call(game, "CanPlayerStand", (Vector2)point.position),
+            "Both comparison points are walkable");
+
+        player.position = rear;
+        Call(game, "Update");
+        Check(game.CurrentPhase == GamePhase.EveningPrep && !(bool)Call(game, "CanReachTelevision", 2f),
+            "A rear approach cannot trigger night, even if in range");
+        Call(game, "BeginNight");
+        Call(game, "FindNearestInteraction");
+        var nearest = Field(game, "nearestInteraction");
+        Check(nearest == null || (Transform)nearest.GetType().GetField("point").GetValue(nearest) != point,
+            "No television prompt behind the cabinet");
+        Call(game, "InteractWithTelevision");
+        Check(game.CurrentPhase == GamePhase.NightPlay, "Television cannot start playback from behind");
+
+        Call(game, "SetPhase", GamePhase.EveningPrep, true);
+        MovePlayerToTelevision(game);
+        Call(game, "Update");
+        Check(game.CurrentPhase == GamePhase.NightPlay, "Front approach starts night");
+        Call(game, "FindNearestInteraction");
+        Call(game, "Interact");
+        Check(game.CurrentPhase == GamePhase.NightCutscene, "Interacting in front starts playback");
+        Call(game, "FinishNightCutscene");
+        return new { passed = true };
+    }
+
     public static object ShowUpgrades()
     {
         var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
         game.CurrentSave.totalMoney = 300;
         Call(game, "OpenUpgradeMenu");
         return new { phase = game.CurrentPhase.ToString() };
+    }
+
+    public static object AssistantDepthMatchesPlayer()
+    {
+        Check(Application.isPlaying && !string.IsNullOrEmpty(VhsSaveSystem.EditorSaveDirectory), "Run in Play Mode with an isolated save root");
+        var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
+        game.NewGame();
+        game.CurrentSave.totalMoney = 180;
+        Check(game.TryPurchaseUpgrade(UpgradeType.CounterAssistant, 1), "Hire the starter assistant");
+        game.StartDay();
+
+        var assistant = (GameObject)Field(game, "assistantObject");
+        var player = (Transform)Field(game, "player");
+        var assistantGroup = (UnityEngine.Rendering.SortingGroup)Field(game, "assistantDepthGroup");
+        var playerGroup = (UnityEngine.Rendering.SortingGroup)Field(game, "playerDepthGroup");
+        var held = (SpriteRenderer)Field(game, "assistantHandCassetteRenderer");
+        Check(held.GetComponentInParent<UnityEngine.Rendering.SortingGroup>(true) == assistantGroup,
+            "The carried tape follows the assistant's sorting group");
+        var television = ((Transform)Field(game, "televisionPoint")).parent;
+        var actionShelf = Shelf(game, CassetteGenre.Action);
+        var shelf = (GameObject)actionShelf.GetType().GetField("root").GetValue(actionShelf);
+        foreach (var fixture in new[] { television, shelf.transform })
+        {
+            var fixtureGroup = fixture.GetComponent<UnityEngine.Rendering.SortingGroup>();
+            var bounds = fixture.GetComponent<BoxCollider2D>().bounds;
+            var front = new Vector2(bounds.center.x, bounds.min.y - 0.45f);
+            var rear = new Vector2(bounds.center.x, bounds.max.y + 0.35f);
+            Check((bool)Call(game, "CanPlayerStand", front) && (bool)Call(game, "CanPlayerStand", rear),
+                "Both sides are walkable for " + fixture.name);
+
+            assistant.transform.position = player.position = front;
+            Call(game, "UpdateCharacterDepth");
+            Check(assistantGroup.sortingLayerID == playerGroup.sortingLayerID && playerGroup.sortingLayerID == fixtureGroup.sortingLayerID &&
+                assistantGroup.sortingOrder == playerGroup.sortingOrder && assistantGroup.sortingOrder > fixtureGroup.sortingOrder,
+                "Assistant and player both appear in front of " + fixture.name);
+            assistant.transform.position = player.position = rear;
+            Call(game, "UpdateCharacterDepth");
+            Check(assistantGroup.sortingOrder == playerGroup.sortingOrder && assistantGroup.sortingOrder < fixtureGroup.sortingOrder,
+                "Assistant and player both appear behind " + fixture.name);
+        }
+        return new { passed = 4 };
+    }
+
+    public static object AssistantAsksAndSorts()
+    {
+        Check(Application.isPlaying && !string.IsNullOrEmpty(VhsSaveSystem.EditorSaveDirectory), "Run in Play Mode with an isolated save root");
+        var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
+        game.NewGame();
+        var data = game.CurrentSave;
+        data.totalMoney = 180;
+        Check(game.TryPurchaseUpgrade(UpgradeType.CounterAssistant, 1), "Hire the starter assistant");
+        game.StartDay();
+
+        var assistant = (GameObject)Field(game, "assistantObject");
+        var held = (SpriteRenderer)Field(game, "assistantHandCassetteRenderer");
+        var counter = (Transform)Field(game, "counterPoint");
+
+        var visitor = Visitor(CassetteGenre.Action, CassetteGenre.Comedy);
+        visitor.hasReadOrder = false;
+        data.visitors.Clear();
+        data.visitors.Add(visitor);
+        var action = data.shelves.First(shelf => shelf.genre == CassetteGenre.Action);
+        var comedy = data.shelves.First(shelf => shelf.genre == CassetteGenre.Comedy);
+        var forbidden = Tape(CassetteGenre.Action);
+        forbidden.isForeign = true;
+        action.slots[0] = new ShelfSlotData { occupied = true, cassette = forbidden };
+        action.slots[1] = new ShelfSlotData { occupied = true, cassette = Tape(CassetteGenre.Action) };
+        comedy.slots[0] = new ShelfSlotData { occupied = true, cassette = Tape(CassetteGenre.Comedy) };
+        var floor = new FloorCassetteData { cassette = Tape(CassetteGenre.Action), x = 10.5f, y = -5.3f };
+        data.floorCassettes.Add(floor);
+
+        void TickUntil(Func<bool> condition, string description)
+        {
+            for (int step = 0; step < 2400 && !condition(); step++) Call(game, "UpdateAssistant", 0.05f);
+            Check(condition(), description);
+        }
+
+        Call(game, "UpdateAssistant", 0.05f);
+        Check(!visitor.hasReadOrder && action.slots[1].occupied, "Order remains unknown while the assistant is walking to the counter");
+        TickUntil(() => visitor.hasReadOrder, "Assistant asks the current visitor");
+        Check(Vector2.Distance(assistant.transform.position, counter.position) < 0.02f && action.slots[1].occupied,
+            "Assistant only learns the order at the counter, before fetching");
+        TickUntil(() => visitor.RemainingCount() == 1, "Assistant delivers one requested tape");
+        Check(data.floorCassettes.Contains(floor) && action.slots[0].cassette == forbidden && !action.slots[1].occupied,
+            "Assistant ignores floor and foreign tapes while serving");
+        TickUntil(() => data.dayStats.completedOrders == 1, "Assistant delivers the other requested genre");
+
+        TickUntil(() => data.assistantHeldFloorCassette == floor, "Assistant picks up the floor cassette outside the old movement bounds");
+        Check(!data.floorCassettes.Contains(floor) && held.gameObject.activeInHierarchy && held.sprite == VhsSpriteFactory.Cassette(floor.cassette.genre),
+            "Picked up floor tape appears in hand and is no longer available to the player");
+        data.visitorSpawnTimer = 0.01f;
+        Call(game, "UpdateDay", 0.05f);
+        var next = data.visitors.Single();
+        Check(data.assistantHeldFloorCassette == floor && !next.hasReadOrder, "Visitor arrives without interrupting the carried tape");
+        TickUntil(() => action.slots.Any(slot => slot.cassette == floor.cassette), "Assistant shelves the tape before changing tasks");
+        Check(!next.hasReadOrder && !data.floorCassettes.Contains(floor) && !held.gameObject.activeSelf,
+            "Finishes sorting and hides the held tape before asking the visitor");
+        TickUntil(() => next.hasReadOrder, "Assistant approaches and asks the new visitor after sorting");
+        data.visitors.Clear();
+
+        var player = (Transform)Field(game, "player");
+        player.position = new Vector3(-2f, -0.6f, 0f);
+        data.hands.Add(Tape(CassetteGenre.Action));
+        Call(game, "DropHeldCassette");
+        floor = data.floorCassettes.Single();
+        TickUntil(() => data.assistantHeldFloorCassette == floor, "Assistant picks up a tape dropped by the player");
+        Call(game, "SaveNow", false);
+        game.ContinueGame();
+        data = game.CurrentSave;
+        Check(data.assistantHeldFloorCassette == null && data.floorCassettes.Count(tape => tape.cassette.id == floor.cassette.id) == 1 &&
+            data.floorCassettes[0].x == floor.x && data.floorCassettes[0].y == floor.y,
+            "Loading a save during sorting restores the single tape to its original floor position");
+
+        action = data.shelves.First(shelf => shelf.genre == CassetteGenre.Action);
+        comedy = data.shelves.First(shelf => shelf.genre == CassetteGenre.Comedy);
+        foreach (var slot in comedy.slots) { slot.occupied = true; slot.cassette = Tape(CassetteGenre.Comedy); }
+        data.floorCassettes.Insert(0, new FloorCassetteData { cassette = Tape(CassetteGenre.Comedy), x = -2f, y = -3f });
+        data.floorCassettes.Insert(0, new FloorCassetteData { cassette = Tape(CassetteGenre.Drama), x = -3f, y = -3f });
+        int money = data.totalMoney;
+        TickUntil(() => action.slots.Any(slot => slot.cassette?.id == floor.cassette.id), "Assistant sorts into the matching shelf despite full or locked shelves");
+        var sorted = action.slots.Single(slot => slot.cassette?.id == floor.cassette.id).cassette;
+        Check(data.floorCassettes.Count == 2 && data.assistantHeldFloorCassette == null && sorted.placementRewardClaimed &&
+            data.totalMoney == money + game.Config.correctShelfReward, "Sorted cassette preserves identity and receives its one-time reward");
+        return new { passed = true, checks = new[] { "Ask at counter before fetching", "Deliver requested genres", "Sort tapes dropped by the player",
+            "Finish sorting before asking a new visitor", "Restore carried tape after reload", "Full and locked shelves are skipped" } };
+    }
+
+    public static object AssistantDeliversLooseTapesDirectly()
+    {
+        Check(Application.isPlaying && !string.IsNullOrEmpty(VhsSaveSystem.EditorSaveDirectory), "Run in Play Mode with an isolated save root");
+        var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
+        foreach (bool fromFloor in new[] { false, true })
+        {
+            string source = fromFloor ? "floor" : "machine pile";
+            game.NewGame();
+            var data = game.CurrentSave;
+            data.totalMoney = 180;
+            Check(game.TryPurchaseUpgrade(UpgradeType.CounterAssistant, 1), "Hire the starter assistant");
+            game.StartDay();
+            ResetOrder(game, CassetteGenre.Action);
+            var visitor = data.visitors[0];
+            visitor.hasReadOrder = false;
+            data.pile.Clear();
+            var other = Tape(CassetteGenre.Comedy);
+            var requested = Tape(CassetteGenre.Action);
+            data.pile.Add(other);
+            var action = data.shelves.First(shelf => shelf.genre == CassetteGenre.Action);
+            if (fromFloor)
+            {
+                foreach (var slot in action.slots)
+                {
+                    slot.occupied = true;
+                    slot.cassette = Tape(CassetteGenre.Comedy);
+                    slot.cassette.isMisplaced = true;
+                }
+                ((Transform)Field(game, "player")).position = new Vector3(2f, -0.4f, 0f);
+                data.hands.Add(requested);
+                Call(game, "DropHeldCassette");
+            }
+            else data.pile.Add(requested);
+
+            bool CarryingRequested() => fromFloor ? data.assistantHeldFloorCassette?.cassette == requested : data.assistantHeldCassette == requested;
+            for (int step = 0; step < 900 && !CarryingRequested(); step++) Call(game, "UpdateDay", 0.05f);
+            var held = (SpriteRenderer)Field(game, "assistantHandCassetteRenderer");
+            Check(visitor.hasReadOrder && CarryingRequested() && held.gameObject.activeInHierarchy,
+                "Assistant asks, collects and shows the requested tape from " + source);
+            var route = (List<Vector2>)Field(game, "assistantPath");
+            var counter = (Transform)Field(game, "counterPoint");
+            Check(route.Count > 0 && Vector2.Distance(route[route.Count - 1], counter.position) < 0.001f,
+                "After picking up from " + source + ", the destination is the counter, not the shelf");
+            for (int step = 0; step < 600 && data.dayStats.completedOrders == 0; step++) Call(game, "UpdateDay", 0.05f);
+            Check(data.dayStats.completedOrders == 1 && data.dayStats.correctlyShelved == 0 && data.pile.Contains(other) &&
+                !data.pile.Contains(requested) && !data.floorCassettes.Any(tape => tape.cassette == requested) &&
+                !action.slots.Any(slot => slot.cassette == requested) && !CarryingRequested() && !held.gameObject.activeSelf,
+                "Direct delivery consumes only the requested tape without shelving: " + source);
+        }
+        return new { passed = 2, sources = new[] { "machine pile", "floor" } };
+    }
+
+    public static object AssistantCarriesTapeAndResumesQuickly()
+    {
+        Check(Application.isPlaying && !string.IsNullOrEmpty(VhsSaveSystem.EditorSaveDirectory), "Run in Play Mode with an isolated save root");
+        var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
+        game.NewGame();
+        var data = game.CurrentSave;
+        data.totalMoney = 1000;
+        for (int level = 1; level <= 4; level++)
+            Check(game.TryPurchaseUpgrade(UpgradeType.CounterAssistant, level), "Purchase assistant tier " + level);
+        game.StartDay();
+        Check((float)Field(game, "assistantDeliveryCooldown") == 0f, "First order has no previous delivery cooldown");
+        ResetOrder(game, CassetteGenre.Action, CassetteGenre.Action);
+        var visitor = data.visitors[0];
+        visitor.hasReadOrder = false;
+        var action = data.shelves.First(shelf => shelf.genre == CassetteGenre.Action);
+        var first = Tape(CassetteGenre.Action);
+        var second = Tape(CassetteGenre.Action);
+        action.slots[0] = new ShelfSlotData { occupied = true, cassette = first };
+        action.slots[1] = new ShelfSlotData { occupied = true, cassette = second };
+
+        var assistant = (GameObject)Field(game, "assistantObject");
+        var body = (SpriteRenderer)Field(game, "assistantRenderer");
+        var held = (SpriteRenderer)Field(game, "assistantHandCassetteRenderer");
+        var playerHand = (SpriteRenderer)Field(game, "handCassetteRenderer");
+        Check(!held.gameObject.activeSelf && held.transform.parent == assistant.transform && held.sortingOrder > body.sortingOrder &&
+            held.transform.localPosition == playerHand.transform.localPosition && held.transform.localScale == playerHand.transform.localScale,
+            "Assistant starts empty with the same hand pose as the player and the cassette above the body");
+
+        const float tick = 1f / 60f;
+        for (int step = 0; step < 1800 && data.assistantHeldCassette != first; step++) Call(game, "UpdateAssistant", tick);
+        Check(data.assistantHeldCassette == first && held.gameObject.activeInHierarchy && held.sprite == VhsSpriteFactory.Cassette(first.genre),
+            "Shelf pickup shows the correct cassette in the assistant's hand");
+        for (int step = 0; step < 1800 && visitor.RemainingCount() == 2; step++) Call(game, "UpdateAssistant", tick);
+        Check(visitor.RemainingCount() == 1 && data.assistantHeldCassette == null && !held.gameObject.activeSelf,
+            "Delivery clears the carried item and its display");
+
+        Vector3 deliveredAt = assistant.transform.position;
+        int waitTicks = 0;
+        while (waitTicks < 100 && assistant.transform.position == deliveredAt)
+        {
+            Call(game, "UpdateAssistant", tick);
+            waitTicks++;
+        }
+        float wait = waitTicks * tick;
+        Check(wait >= 1f - tick && wait <= 1.15f, "An available next delivery starts after about one second; actual " + wait);
+        for (int step = 0; step < 1800 && data.assistantHeldCassette != second; step++) Call(game, "UpdateAssistant", tick);
+        Check(data.assistantHeldCassette == second && held.gameObject.activeInHierarchy, "Next pickup shows the cassette again");
+        Call(game, "EndDay");
+        Check(data.assistantHeldCassette == null && !held.gameObject.activeSelf, "Ending a shift returns the cassette and clears its display");
+        return new { secondsBeforeNextTrip = wait };
+    }
+
+    public static object ShelfAccessFromEverySide()
+    {
+        Check(Application.isPlaying && !string.IsNullOrEmpty(VhsSaveSystem.EditorSaveDirectory), "Run in Play Mode with an isolated save root");
+        var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
+        game.NewGame();
+        game.StartDay();
+        var data = game.CurrentSave;
+        var shelf = Shelf(game, CassetteGenre.Action);
+        var footprint = (BoxCollider2D)shelf.GetType().GetField("footprint").GetValue(shelf);
+        var bounds = footprint.bounds;
+        var shadow = footprint.transform.Find("Painted Shadow").GetComponent<SpriteRenderer>();
+        var marker = (SpriteRenderer)Field(game, "interactionHalo");
+        var defaultScale = marker.transform.localScale;
+        var player = (Transform)Field(game, "player");
+        var browser = (GameObject)Field(game, "shelfBrowserPanel");
+        var action = data.shelves.First(item => item.genre == CassetteGenre.Action);
+        var approaches = new[]
+        {
+            new Vector2(bounds.min.x - 0.5f, bounds.center.y), new Vector2(bounds.max.x + 0.5f, bounds.center.y),
+            new Vector2(bounds.center.x, bounds.min.y - 0.5f), new Vector2(bounds.center.x, bounds.max.y + 0.5f)
+        };
+
+        foreach (var position in approaches)
+        {
+            Check((bool)Call(game, "CanPlayerStand", position), "Expected a walkable shelf approach: " + position);
+            player.position = position;
+            var tape = Tape(CassetteGenre.Action);
+            action.slots[0] = new ShelfSlotData { occupied = true, cassette = tape };
+            Call(game, "FindNearestInteraction");
+            Call(game, "UpdateInteractionPrompt");
+            Check(marker.gameObject.activeSelf && marker.sprite == shadow.sprite &&
+                Vector3.Distance(marker.bounds.center, shadow.bounds.center) < 0.001f &&
+                Vector3.Distance(marker.bounds.size, shadow.bounds.size) < 0.001f,
+                "Highlight covers the whole shelf shadow from " + position);
+            Call(game, "Interact");
+            Check(browser.activeSelf && !marker.gameObject.activeSelf, "Shelf opens and hides highlight from " + position);
+            Call(game, "TakeShelfSlot", 0);
+            Check(data.hands.Count == 1 && data.hands[0] == tape, "Take cassette from " + position);
+            browser.SetActive(false);
+            data.hands.Clear();
+        }
+        var counter = (Transform)Field(game, "counterPoint");
+        player.position = counter.position;
+        Call(game, "FindNearestInteraction");
+        Call(game, "UpdateInteractionPrompt");
+        Check(marker.gameObject.activeSelf && marker.transform.position == counter.position &&
+            Vector3.Distance(marker.transform.localScale, defaultScale) < 0.001f, "Other interactions retain the original point highlight");
+        return new { passed = approaches.Length };
     }
 
     public static object UpgradesAssistantAndFourDays()
@@ -210,6 +535,7 @@ public static class VhsAcceptance
             Call(game, "ProceedToEvening");
             Call(game, "ReceiveForeignCassette");
             Call(game, "BeginNight");
+            MovePlayerToTelevision(game);
             Call(game, "InteractWithTelevision");
             Call(game, "FinishNightCutscene");
             Call(game, "InteractWithDoor");

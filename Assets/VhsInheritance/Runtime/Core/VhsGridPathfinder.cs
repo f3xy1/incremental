@@ -22,11 +22,17 @@ namespace VhsInheritance
             new Vector2Int(-1, 1), new Vector2Int(-1, -1)
         };
 
-        public static List<Vector2> FindPath(Vector2 start, Vector2 goal, Rect bounds, float cellSize, IReadOnlyList<Rect> obstacles)
+        public static List<Vector2> FindPath(Vector2 start, Vector2 goal, Rect bounds, float cellSize, IReadOnlyList<Rect> obstacles, float reach = 0f)
         {
             cellSize = Mathf.Max(0.2f, cellSize);
-            if (!bounds.Contains(start) || !bounds.Contains(goal) || IsBlocked(goal, obstacles))
+            reach = Mathf.Max(0f, reach);
+            if (!bounds.Contains(start) || !bounds.Contains(goal) || (reach == 0f && !IsSegmentClear(goal, goal, obstacles)))
                 return new List<Vector2>();
+
+            Vector2 destination = Vector2.MoveTowards(goal, start, reach);
+            if (IsSegmentClear(start, destination, obstacles))
+                return start == destination ? new List<Vector2> { destination } : new List<Vector2> { start, destination };
+
             Vector2Int gridSize = new Vector2Int(
                 Mathf.Max(1, Mathf.CeilToInt(bounds.width / cellSize)),
                 Mathf.Max(1, Mathf.CeilToInt(bounds.height / cellSize)));
@@ -55,9 +61,12 @@ namespace VhsInheritance
 
                 Node current = open[bestIndex];
                 open.RemoveAt(bestIndex);
-                if (current.cell == goalCell)
+                Vector2 position = current.parent == null ? start : CellToWorld(current.cell, bounds, cellSize);
+                if (current.parent != null)
                 {
-                    return Reconstruct(current, bounds, cellSize, goal);
+                    destination = Vector2.MoveTowards(goal, position, reach);
+                    if (IsSegmentClear(position, destination, obstacles))
+                        return BuildSmoothedPath(current, start, destination, bounds, cellSize, obstacles);
                 }
 
                 closed.Add(current.cell);
@@ -70,15 +79,12 @@ namespace VhsInheritance
                     }
 
                     Vector2 nextWorld = CellToWorld(nextCell, bounds, cellSize);
-                    if (nextCell != goalCell && IsBlocked(nextWorld, obstacles))
+                    if (!bounds.Contains(nextWorld) || !IsSegmentClear(position, nextWorld, obstacles))
                     {
                         continue;
                     }
 
                     bool diagonal = Directions[i].x != 0 && Directions[i].y != 0;
-                    if (diagonal && (IsBlocked(CellToWorld(current.cell + new Vector2Int(Directions[i].x, 0), bounds, cellSize), obstacles) ||
-                        IsBlocked(CellToWorld(current.cell + new Vector2Int(0, Directions[i].y), bounds, cellSize), obstacles)))
-                        continue;
                     float tentativeG = current.g + (diagonal ? 1.4142f : 1f);
                     if (!all.TryGetValue(nextCell, out Node nextNode))
                     {
@@ -107,22 +113,33 @@ namespace VhsInheritance
             return new List<Vector2>();
         }
 
-        private static bool IsBlocked(Vector2 point, IReadOnlyList<Rect> obstacles)
+        private static bool IsSegmentClear(Vector2 from, Vector2 to, IReadOnlyList<Rect> obstacles)
         {
-            if (obstacles == null)
+            if (obstacles == null) return true;
+
+            Vector2 delta = to - from;
+            for (int index = 0; index < obstacles.Count; index++)
             {
-                return false;
+                Rect obstacle = obstacles[index];
+                float enter = 0f;
+                float exit = 1f;
+                if (ClipSegmentAxis(from.x, delta.x, obstacle.xMin, obstacle.xMax, ref enter, ref exit) &&
+                    ClipSegmentAxis(from.y, delta.y, obstacle.yMin, obstacle.yMax, ref enter, ref exit))
+                    return false;
             }
 
-            for (int i = 0; i < obstacles.Count; i++)
-            {
-                if (obstacles[i].Contains(point))
-                {
-                    return true;
-                }
-            }
+            return true;
+        }
 
-            return false;
+        private static bool ClipSegmentAxis(float origin, float delta, float min, float max, ref float enter, ref float exit)
+        {
+            if (delta == 0f) return origin >= min && origin <= max;
+
+            float first = (min - origin) / delta;
+            float second = (max - origin) / delta;
+            enter = Mathf.Max(enter, Mathf.Min(first, second));
+            exit = Mathf.Min(exit, Mathf.Max(first, second));
+            return enter <= exit;
         }
 
         private static float Heuristic(Vector2Int a, Vector2Int b)
@@ -142,22 +159,26 @@ namespace VhsInheritance
             return new Vector2(bounds.xMin + (cell.x + 0.5f) * cellSize, bounds.yMin + (cell.y + 0.5f) * cellSize);
         }
 
-        private static List<Vector2> Reconstruct(Node node, Rect bounds, float cellSize, Vector2 exactGoal)
+        private static List<Vector2> BuildSmoothedPath(Node node, Vector2 start, Vector2 destination, Rect bounds, float cellSize,
+            IReadOnlyList<Rect> obstacles)
         {
-            List<Vector2> result = new List<Vector2>();
-            Node current = node;
-            while (current != null)
+            var waypoints = new List<Vector2> { destination };
+            for (Node current = node; current.parent != null; current = current.parent)
             {
-                result.Add(CellToWorld(current.cell, bounds, cellSize));
-                current = current.parent;
+                waypoints.Add(CellToWorld(current.cell, bounds, cellSize));
             }
+            waypoints.Add(start);
+            waypoints.Reverse();
 
-            result.Reverse();
-            if (result.Count > 0)
+            var result = new List<Vector2> { start };
+            int from = 0;
+            while (from < waypoints.Count - 1)
             {
-                result[result.Count - 1] = exactGoal;
+                int to = waypoints.Count - 1;
+                while (to > from + 1 && !IsSegmentClear(waypoints[from], waypoints[to], obstacles)) to--;
+                result.Add(waypoints[to]);
+                from = to;
             }
-
             return result;
         }
     }

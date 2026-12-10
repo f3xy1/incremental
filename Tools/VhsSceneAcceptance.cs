@@ -54,6 +54,7 @@ public static class VhsSceneAcceptance
         Check(game.CurrentPhase == GamePhase.DayPlay, "Authored start button listener survives reopening");
         game.CurrentSave.foreignCassetteReceivedToday = true;
         Call(game, "SetPhase", GamePhase.NightPlay, true);
+        ((Transform)Field(game, "player")).position = ((Transform)Field(game, "televisionPoint")).position;
         Call(game, "InteractWithTelevision");
         return new { passed = 8, zoomStarted = true };
     }

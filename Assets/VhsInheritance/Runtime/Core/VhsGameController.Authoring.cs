@@ -114,16 +114,18 @@ namespace VhsInheritance
 
             SpriteRenderer television = CreateSpriteObject("Television", VhsSpriteFactory.Fixture(VhsFixtureKind.Television), new Vector3(2.95f, -3.5f, 0f), 66, worldRoot);
             AddFixtureShadow(television.transform, new Vector3(0f, -0.13f, 0f), new Vector3(1.5f, 0.9f, 1f), 64);
-            televisionPoint = CreatePoint("Television Interaction", new Vector2(2.8f, -2.6f));
+            televisionPoint = CreatePoint("Television Interaction", new Vector2(2.95f, -4.35f));
             televisionPoint.SetParent(television.transform, true);
             televisionScreen = CreatePoint("Screen Zoom Target", new Vector2(2.95f, -2.1f));
             televisionScreen.SetParent(television.transform, true);
             RegisterFootprint(television, new Vector2(1.85f, 0.5f), new Vector2(0f, 0.11f));
             interactions.Add(new InteractionTarget { kind = InteractionKind.Television, point = televisionPoint });
 
-            SpriteRenderer door = CreateSpriteObject("Service Door", VhsSpriteFactory.Fixture(VhsFixtureKind.Door), new Vector3(0f, -4.48f, 0f), 62, worldRoot);
+            Vector3 doorPosition = new Vector3(6f, 3.46f, 0f);
+            SpriteRenderer door = CreateSpriteObject("Service Door", VhsSpriteFactory.Fixture(VhsFixtureKind.Door), doorPosition,
+                WorldSortingOrder(doorPosition.y), worldRoot);
             AddFixtureShadow(door.transform, new Vector3(0f, -0.05f, 0f), new Vector3(1.25f, 0.7f, 1f), 60);
-            doorPoint = CreatePoint("Door Interaction", new Vector2(0f, -3.82f));
+            doorPoint = CreatePoint("Door Interaction", (Vector2)doorPosition + Vector2.down * 0.66f);
             doorPoint.SetParent(door.transform, true);
             interactions.Add(new InteractionTarget { kind = InteractionKind.Door, point = doorPoint });
 
@@ -168,12 +170,12 @@ namespace VhsInheritance
             assistantObject = new GameObject("Counter Assistant");
             assistantObject.transform.SetParent(worldRoot, false);
             assistantObject.transform.position = new Vector3(1.3f, 2.05f, 0f);
-            SpriteRenderer assistantShadow = CreateSpriteObject("Shadow", VhsSpriteFactory.Shadow(), new Vector3(0f, 0.08f, 0f), 78, assistantObject.transform);
+            SpriteRenderer assistantShadow = CreateSpriteObject("Shadow", VhsSpriteFactory.Shadow(), new Vector3(0f, 0.08f, 0f), -1, assistantObject.transform);
             assistantShadow.color = Color.white;
             assistantDepthGroup = assistantObject.AddComponent<SortingGroup>();
+            assistantDepthGroup.sortingOrder = WorldSortingOrder(assistantObject.transform.position.y);
             assistantRenderer = assistantObject.AddComponent<SpriteRenderer>();
             assistantRenderer.sprite = VhsSpriteFactory.Assistant();
-            assistantRenderer.sortingOrder = 99;
             assistantObject.SetActive(false);
         }
 
@@ -533,7 +535,7 @@ namespace VhsInheritance
             fixtureColliders.Add(collider);
             var group = renderer.gameObject.GetComponent<SortingGroup>();
             if (group == null) group = renderer.gameObject.AddComponent<SortingGroup>();
-            group.sortingOrder = 100 - Mathf.RoundToInt(renderer.transform.position.y * 10);
+            group.sortingOrder = WorldSortingOrder(renderer.transform.position.y);
             renderer.sortingOrder = 0;
             return collider;
         }

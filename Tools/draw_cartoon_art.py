@@ -120,11 +120,23 @@ a.rr(97,19,88,99,19,CORAL,INK,6); a.rr(112,35,57,51,13,CREAM,INK,4)
 a.path('M 128 57 L 143 72 L 155 49',None,DEEP,5)
 a.save('fixture_UpgradeStand',125,(.5,.08))
 
-a=Art(320,200)
-a.rr(15,24,290,143,27,DEEP,INK,8); a.rr(33,37,254,115,20,TEAL,INK,6)
-a.rr(48,57,224,76,16,CREAM,INK,4); a.text(160,95,'ДО ЗАВТРА',22,DEEP)
-a.rr(34,162,251,18,8,INK,None)
-a.save('fixture_Door',135,(.5,.08))
+# The wall-mounted exit door has its pivot at the threshold.
+door = Art(310, 385)
+door.rr(18, 54, 274, 313, 18, DEEP, INK, 8)
+door.rr(39, 72, 232, 281, 11, '#98616b', INK, 6)
+door.rr(47, 79, 215, 265, 8, CORAL, None)
+door.rr(64, 96, 182, 124, 12, DEEP, INK, 6)
+door.rr(75, 107, 160, 102, 8, '#546a82', INK, 4)
+door.path('M 88 172 L 144 117 M 127 194 L 194 127', None, '#aacccc', 6)
+door.rr(65, 245, 127, 81, 10, '#a96672', INK, 5)
+door.path('M 79 311 L 79 258 L 176 258', None, '#e5a197', 4)
+door.rr(212, 239, 31, 45, 6, DEEP, INK, 4)
+door.rr(207, 246, 47, 13, 6, GOLD, INK, 4)
+door.ellipse(224, 267, 7, 7, INK, None)
+door.rr(13, 347, 284, 24, 6, '#aa929e', INK, 6)
+door.rr(42, 10, 226, 57, 12, CREAM, INK, 7)
+door.text(155, 40, 'ВЫХОД', 38, '#344949')
+door.save('fixture_Door', 135, (.5, .08))
 
 # Each cassette is a separate entity with an actual cover design.
 colors={'Action':CORAL,'Comedy':GOLD,'Drama':LIGHT,'Audio':TEAL,'foreign':'#a3cabb'}

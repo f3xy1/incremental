@@ -25,13 +25,6 @@ namespace VhsInheritance
             Door
         }
 
-        private enum AssistantState
-        {
-            Idle,
-            ToShelf,
-            ToCounter
-        }
-
         [Serializable]
         private sealed class ShelfRuntime
         {
@@ -43,6 +36,7 @@ namespace VhsInheritance
             public TextMeshPro label;
             public Rect obstacle;
             public BoxCollider2D footprint;
+            [NonSerialized] public SpriteRenderer shadow;
         }
 
         [Serializable]
@@ -109,14 +103,6 @@ namespace VhsInheritance
 
         [SerializeField] private GameObject assistantObject;
         [SerializeField] private SpriteRenderer assistantRenderer;
-        private AssistantState assistantState;
-        private float assistantCooldown;
-        private CassetteData assistantHeldCassette;
-        private string assistantTargetVisitorId;
-        private readonly List<Vector2> assistantPath = new List<Vector2>();
-        private int assistantPathIndex;
-        private ShelfRuntime assistantReservedShelf;
-        private int assistantReservedSlot = -1;
 
         [Header("Scene: HUD and panels")]
         [SerializeField] private Canvas canvas;
@@ -163,6 +149,9 @@ namespace VhsInheritance
         private bool paused;
         private float previousTimeScale = 1f;
         private InteractionTarget nearestInteraction;
+        private Vector3 defaultInteractionHaloScale;
+        private Quaternion defaultInteractionHaloRotation;
+        private Sprite defaultInteractionHaloSprite;
         private int lastOverflowLogBucket = -1;
         private Coroutine cutsceneRoutine;
 
@@ -310,10 +299,20 @@ namespace VhsInheritance
             cameraHomeSize = gameCamera.orthographicSize;
             UpdateBackdrop();
             playerFeet = player.GetComponent<CircleCollider2D>();
+            assistantDepthGroup.sortingLayerID = playerDepthGroup.sortingLayerID;
+            InitializeAssistantHand();
+            defaultInteractionHaloScale = interactionHalo.transform.localScale;
+            defaultInteractionHaloRotation = interactionHalo.transform.localRotation;
+            defaultInteractionHaloSprite = interactionHalo.sprite;
+            foreach (var shelf in shelves)
+            {
+                Transform shadow = shelf.root.transform.Find("Painted Shadow");
+                if (shadow != null) shelf.shadow = shadow.GetComponent<SpriteRenderer>();
+            }
             foreach (var collider in fixtureColliders)
             {
                 var group = collider.GetComponent<SortingGroup>();
-                if (group != null) group.sortingOrder = 100 - Mathf.RoundToInt(collider.transform.position.y * 10);
+                if (group != null) group.sortingOrder = WorldSortingOrder(collider.transform.position.y);
             }
             foreach (var target in interactions)
                 if (target.kind == InteractionKind.Shelf) target.shelf = shelves.Find(x => x.genre == target.shelfGenre);
@@ -356,13 +355,14 @@ namespace VhsInheritance
             if (paused)
             {
                 SetHoveredCassette(null);
+                interactionHalo.gameObject.SetActive(false);
                 UpdateHud();
                 return;
             }
             feedbackText.gameObject.SetActive(Time.unscaledTime < feedbackUntil);
 
             if (phase == GamePhase.EveningPrep && save != null && save.foreignCassetteReceivedToday &&
-                Vector2.Distance(player.position, televisionPoint.position) <= 1.35f && !IsBlockingPanelOpen())
+                CanReachTelevision(1.35f) && !IsBlockingPanelOpen())
             {
                 BeginNight();
             }
@@ -386,12 +386,12 @@ namespace VhsInheritance
                     else Interact();
                 }
             }
-            else if (!inspectPanel.activeSelf)
+            else
             {
                 SetHoveredCassette(null);
-                promptText.text = string.Empty;
+                interactionHalo.gameObject.SetActive(false);
+                if (!inspectPanel.activeSelf) promptText.text = string.Empty;
             }
-            else SetHoveredCassette(null);
 
             switch (phase)
             {
@@ -410,7 +410,7 @@ namespace VhsInheritance
                     break;
             }
 
-            UpdatePlayerDepth();
+            UpdateCharacterDepth();
             UpdateHud();
             UpdateDebugFields();
 
@@ -421,9 +421,7 @@ namespace VhsInheritance
             }
             if (Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame && save != null)
             {
-                save.totalMoney += 100;
-                UpdateHud();
-                RefreshUpgradeMenu();
+                DebugSetMoney((int)Math.Min(int.MaxValue, save.totalMoney + 100L));
             }
 #endif
         }
@@ -554,6 +552,8 @@ namespace VhsInheritance
             // JsonUtility materializes null inline classes as empty objects. They are not tapes.
             if (save.assistantHeldCassette != null && string.IsNullOrEmpty(save.assistantHeldCassette.id))
                 save.assistantHeldCassette = null;
+            if (string.IsNullOrEmpty(save.assistantHeldFloorCassette?.cassette?.id))
+                save.assistantHeldFloorCassette = null;
             save.pile.RemoveAll(tape => tape == null || string.IsNullOrEmpty(tape.id));
             save.machineStoredCassettes.RemoveAll(tape => tape == null || string.IsNullOrEmpty(tape.id));
             save.hands.RemoveAll(tape => tape == null || string.IsNullOrEmpty(tape.id));
@@ -580,13 +580,7 @@ namespace VhsInheritance
             pausePanel.SetActive(false);
             upgradePanel.SetActive(false);
             shelfBrowserPanel.SetActive(false);
-            if (save.assistantHeldCassette != null)
-            {
-                ReturnCassetteToPile(save.assistantHeldCassette);
-                save.assistantHeldCassette = null;
-            }
-            assistantHeldCassette = null;
-            assistantState = AssistantState.Idle;
+            ResetAssistantShift();
             Time.timeScale = 1f;
             RestoreCamera();
             hudRoot.SetActive(true);
@@ -615,6 +609,7 @@ namespace VhsInheritance
             cutscenePanel.SetActive(newPhase == GamePhase.NightCutscene);
             mysteryObject.SetActive(newPhase == GamePhase.EveningPrep && save != null && !save.foreignCassetteReceivedToday);
             assistantObject.SetActive(newPhase == GamePhase.DayPlay && IsUpgradeUnlocked(UpgradeType.CounterAssistant));
+            UpdateCharacterDepth();
 
             if (newPhase == GamePhase.DayResults)
             {
@@ -628,7 +623,7 @@ namespace VhsInheritance
             }
             if (newPhase == GamePhase.NightPlay)
             {
-                ShowTutorialOnce("night_tv", "Подойди к телевизору и посмотри запись");
+                ShowTutorialOnce("night_tv", "Подойди к телевизору спереди и посмотри запись");
             }
 
             RefreshShelfAvailability();
@@ -651,10 +646,7 @@ namespace VhsInheritance
             save.foreignCassetteReceivedToday = false;
             save.foreignCassetteWatchedToday = false;
             AddVisitor();
-            assistantCooldown = config.GetAssistantStats(UpgradeLevel(UpgradeType.CounterAssistant)).deliveryCooldown;
-            assistantState = AssistantState.Idle;
-            assistantHeldCassette = null;
-            save.assistantHeldCassette = null;
+            ResetAssistantShift();
             SetPhase(GamePhase.DayPlay);
             ShowTutorialOnce("day_wasd", "WASD — ходьба");
             RefreshHandsVisual();
@@ -675,11 +667,7 @@ namespace VhsInheritance
             }
 
             ReturnHandsToPile();
-            if (assistantHeldCassette != null) ReturnCassetteToPile(assistantHeldCassette);
-            assistantHeldCassette = null;
-            save.assistantHeldCassette = null;
-            assistantReservedShelf = null;
-            assistantState = AssistantState.Idle;
+            ResetAssistantShift();
             inspectPanel.SetActive(false);
             shelfBrowserPanel.SetActive(false);
             save.foreignCassetteReceivedToday = false;
@@ -730,7 +718,7 @@ namespace VhsInheritance
             RefreshHandsVisual();
             dialoguePanel.SetActive(false);
             mysteryObject.SetActive(false);
-            promptText.text = "Чужая кассета получена. Идите к телевизору.";
+            promptText.text = "Чужая кассета получена. Подойдите к телевизору спереди.";
             SaveNow(false);
         }
 
@@ -744,15 +732,21 @@ namespace VhsInheritance
             SetPhase(GamePhase.NightPlay);
         }
 
+        private bool CanReachTelevision(float radius)
+        {
+            return televisionPoint.parent.InverseTransformPoint(player.position).y < 0f &&
+                Vector2.Distance(player.position, televisionPoint.position) <= radius;
+        }
+
         private void InteractWithTelevision()
         {
-            if (phase != GamePhase.NightPlay)
+            if (phase != GamePhase.NightPlay || !CanReachTelevision(config.interactionRadius))
             {
                 return;
             }
             if (save.foreignCassetteWatchedToday)
             {
-                promptText.text = "Запись уже просмотрена. Можно уходить через дверь.";
+                promptText.text = PhaseHint();
                 return;
             }
             if (!save.foreignCassetteReceivedToday)
@@ -997,7 +991,7 @@ namespace VhsInheritance
             UpdateVisitorVisuals();
         }
 
-        private void CompleteActiveVisitor()
+        private void CompleteActiveVisitor(bool fromAssistant)
         {
             if (save.visitors.Count == 0)
             {
@@ -1011,8 +1005,11 @@ namespace VhsInheritance
             save.dayStats.moneyEarned += payout;
             save.dayStats.completedOrders++;
             save.visitors.RemoveAt(0);
-            promptText.text = $"Заказ выполнен: +${payout}";
-            Notify($"Заказ выполнен  +${payout}");
+            if (!fromAssistant)
+            {
+                promptText.text = $"Заказ выполнен: +${payout}";
+                Notify($"Заказ выполнен  +${payout}");
+            }
             UpdateVisitorVisuals();
         }
 
@@ -1046,9 +1043,9 @@ namespace VhsInheritance
             active.remainingByGenre[genreIndex]--;
             if (active.RemainingCount() <= 0)
             {
-                CompleteActiveVisitor();
+                CompleteActiveVisitor(fromAssistant);
             }
-            else
+            else if (!fromAssistant)
             {
                 promptText.text = "Кассета принята. Нужны остальные позиции.";
             }
@@ -1102,31 +1099,20 @@ namespace VhsInheritance
                 }
                 CassetteData cassette = save.hands[0];
                 save.hands.RemoveAt(0);
-                bool correct = cassette.genre == shelf.genre && !cassette.isForeign;
-                cassette.isMisplaced = !correct;
-                data.slots[slotIndex].occupied = true;
-                data.slots[slotIndex].cassette = cassette;
-                if (correct)
+                bool rewarded = PlaceCassetteOnShelf(data.slots[slotIndex], cassette, shelf.genre);
+                if (cassette.isMisplaced)
                 {
-                    save.dayStats.correctlyShelved++;
-                    if (!cassette.placementRewardClaimed)
-                    {
-                        cassette.placementRewardClaimed = true;
-                        save.totalMoney += config.correctShelfReward;
-                        save.dayStats.moneyEarned += config.correctShelfReward;
-                        promptText.text = $"Верно: +${config.correctShelfReward}";
-                        Notify($"Верный жанр  +${config.correctShelfReward}");
-                    }
-                    else
-                    {
-                        promptText.text = "Кассета возвращена на правильную полку.";
-                    }
+                    promptText.text = "Жанр не совпал. Кассета осталась на полке.";
+                    Notify("Не тот жанр. Кассету можно забрать обратно.", false);
+                }
+                else if (rewarded)
+                {
+                    promptText.text = $"Верно: +${config.correctShelfReward}";
+                    Notify($"Верный жанр  +${config.correctShelfReward}");
                 }
                 else
                 {
-                    save.dayStats.misplacedShelved++;
-                    promptText.text = "Жанр не совпал. Кассета осталась на полке.";
-                    Notify("Не тот жанр. Кассету можно забрать обратно.", false);
+                    promptText.text = "Кассета возвращена на правильную полку.";
                 }
                 RefreshHandsVisual();
                 RefreshShelfVisual(shelf);
@@ -1135,6 +1121,25 @@ namespace VhsInheritance
             {
                 OpenShelfBrowser(shelf);
             }
+        }
+
+        private bool PlaceCassetteOnShelf(ShelfSlotData slot, CassetteData cassette, CassetteGenre genre)
+        {
+            cassette.isMisplaced = cassette.genre != genre || cassette.isForeign;
+            slot.occupied = true;
+            slot.cassette = cassette;
+            if (cassette.isMisplaced)
+            {
+                save.dayStats.misplacedShelved++;
+                return false;
+            }
+
+            save.dayStats.correctlyShelved++;
+            if (cassette.placementRewardClaimed) return false;
+            cassette.placementRewardClaimed = true;
+            save.totalMoney += config.correctShelfReward;
+            save.dayStats.moneyEarned += config.correctShelfReward;
+            return true;
         }
 
         private void InteractWithCounter()
@@ -1192,134 +1197,6 @@ namespace VhsInheritance
             {
                 save.machineStoredCassettes.Add(cassette);
             }
-        }
-
-        private void UpdateAssistant(float deltaTime)
-        {
-            int level = UpgradeLevel(UpgradeType.CounterAssistant);
-            bool unlocked = level > 0;
-            assistantObject.SetActive(unlocked && phase == GamePhase.DayPlay);
-            if (!unlocked)
-            {
-                return;
-            }
-
-            if (assistantState == AssistantState.Idle)
-            {
-                assistantCooldown -= deltaTime;
-                if (assistantCooldown <= 0f)
-                {
-                    TryStartAssistantDelivery();
-                }
-                return;
-            }
-
-            AssistantStats stats = config.GetAssistantStats(level);
-            if (MoveAssistantAlongPath(deltaTime, stats.moveSpeed))
-            {
-                if (assistantState == AssistantState.ToShelf)
-                {
-                    ShelfData data = assistantReservedShelf != null ? GetShelfData(assistantReservedShelf.genre) : null;
-                    ShelfSlotData slot = data != null && assistantReservedSlot >= 0 && assistantReservedSlot < data.slots.Count
-                        ? data.slots[assistantReservedSlot] : null;
-                    if (slot == null || !slot.occupied || slot.cassette == null || save.visitors.Count == 0 || save.visitors[0].id != assistantTargetVisitorId)
-                    {
-                        assistantState = AssistantState.Idle;
-                        assistantCooldown = 1f;
-                        return;
-                    }
-                    assistantHeldCassette = slot.cassette;
-                    save.assistantHeldCassette = assistantHeldCassette;
-                    slot.occupied = false;
-                    slot.cassette = null;
-                    RefreshShelfVisual(assistantReservedShelf);
-                    assistantState = AssistantState.ToCounter;
-                    SetAssistantPath(counterPoint.position);
-                }
-                else if (assistantState == AssistantState.ToCounter)
-                {
-                    DeliverCassette(assistantHeldCassette, assistantTargetVisitorId, true);
-                    assistantHeldCassette = null;
-                    save.assistantHeldCassette = null;
-                    assistantTargetVisitorId = null;
-                    assistantState = AssistantState.Idle;
-                    assistantCooldown = stats.deliveryCooldown;
-                }
-            }
-
-            assistantDepthGroup.sortingOrder = 100 - Mathf.RoundToInt(assistantObject.transform.position.y * 10f);
-            assistantRenderer.sortingOrder = 0;
-            assistantObject.transform.Find("Shadow").GetComponent<SpriteRenderer>().sortingOrder = -1;
-        }
-
-        private void TryStartAssistantDelivery()
-        {
-            if (save.visitors.Count == 0)
-            {
-                assistantCooldown = 1f;
-                return;
-            }
-            VisitorData visitor = save.visitors[0];
-            visitor.hasReadOrder = true;
-            for (int genreIndex = 0; genreIndex < visitor.remainingByGenre.Length; genreIndex++)
-            {
-                if (visitor.remainingByGenre[genreIndex] <= 0)
-                {
-                    continue;
-                }
-                for (int shelfIndex = 0; shelfIndex < shelves.Count; shelfIndex++)
-                {
-                    ShelfRuntime shelf = shelves[shelfIndex];
-                    ShelfData data = GetShelfData(shelf.genre);
-                    for (int slotIndex = 0; slotIndex < data.slots.Count; slotIndex++)
-                    {
-                        ShelfSlotData slot = data.slots[slotIndex];
-                        if (!slot.occupied || slot.cassette == null || (int)slot.cassette.genre != genreIndex)
-                        {
-                            continue;
-                        }
-                        assistantTargetVisitorId = visitor.id;
-                        assistantReservedShelf = shelf;
-                        assistantReservedSlot = slotIndex;
-                        assistantState = AssistantState.ToShelf;
-                        SetAssistantPath(shelf.interactionPoint.position);
-                        UpdateVisitorVisuals();
-                        return;
-                    }
-                }
-            }
-            assistantCooldown = 2f;
-        }
-
-        private void SetAssistantPath(Vector2 goal)
-        {
-            assistantPath.Clear();
-            assistantPath.AddRange(VhsGridPathfinder.FindPath(assistantObject.transform.position, goal, walkableBounds,
-                config.pathGridCellSize, navigationObstacles));
-            assistantPathIndex = assistantPath.Count > 1 ? 1 : 0;
-            if (assistantPath.Count == 0)
-            {
-                if (assistantHeldCassette != null) ReturnCassetteToPile(assistantHeldCassette);
-                assistantHeldCassette = null;
-                save.assistantHeldCassette = null;
-                assistantState = AssistantState.Idle;
-                assistantCooldown = 2f;
-            }
-        }
-
-        private bool MoveAssistantAlongPath(float deltaTime, float moveSpeed)
-        {
-            if (assistantPath.Count == 0 || assistantPathIndex >= assistantPath.Count)
-            {
-                return true;
-            }
-            Vector2 target = assistantPath[assistantPathIndex];
-            assistantObject.transform.position = Vector2.MoveTowards(assistantObject.transform.position, target, moveSpeed * deltaTime);
-            if (Vector2.Distance(assistantObject.transform.position, target) < 0.04f)
-            {
-                assistantPathIndex++;
-            }
-            return assistantPathIndex >= assistantPath.Count;
         }
 
         private bool HandleUpgradeToggleInput()
@@ -1418,6 +1295,7 @@ namespace VhsInheritance
         private void FindNearestInteraction()
         {
             nearestInteraction = null;
+            Vector2 playerPosition = player.position;
             float bestDistance = config.interactionRadius;
             for (int i = 0; i < interactions.Count; i++)
             {
@@ -1426,16 +1304,16 @@ namespace VhsInheritance
                 {
                     continue;
                 }
-                float distance = Vector2.Distance(player.position, target.point.position);
+                Vector2 point = target.kind == InteractionKind.Shelf
+                    ? ClosestShelfPoint(target.shelf, playerPosition)
+                    : (Vector2)target.point.position;
+                float distance = Vector2.Distance(playerPosition, point);
                 if (distance <= bestDistance)
                 {
                     bestDistance = distance;
                     nearestInteraction = target;
                 }
             }
-
-            interactionHalo.gameObject.SetActive(nearestInteraction != null);
-            if (nearestInteraction != null) interactionHalo.transform.position = nearestInteraction.point.position;
 
             if (phase == GamePhase.DayPlay)
             {
@@ -1445,7 +1323,7 @@ namespace VhsInheritance
                 }
                 for (int i = 0; i < shelves.Count; i++)
                 {
-                    if (ShelfUnlocked(shelves[i].genre) && Vector2.Distance(player.position, shelves[i].interactionPoint.position) <= 1.6f)
+                    if (ShelfUnlocked(shelves[i].genre) && Vector2.Distance(playerPosition, ClosestShelfPoint(shelves[i], playerPosition)) <= 1.6f)
                     {
                         ShowTutorialOnce("day_shelf", "Подойди к полке нужного жанра и нажми E");
                         break;
@@ -1458,20 +1336,28 @@ namespace VhsInheritance
             }
         }
 
+        private static Vector2 ClosestShelfPoint(ShelfRuntime shelf, Vector2 position)
+        {
+            return shelf.footprint != null && shelf.footprint.isActiveAndEnabled
+                ? shelf.footprint.ClosestPoint(position)
+                : (Vector2)shelf.interactionPoint.position;
+        }
+
         private bool InteractionAvailable(InteractionTarget target)
         {
             switch (target.kind)
             {
                 case InteractionKind.Pile:
-                case InteractionKind.Shelf:
                 case InteractionKind.Counter:
-                    return phase == GamePhase.DayPlay && (target.shelf == null || ShelfUnlocked(target.shelf.genre));
+                    return phase == GamePhase.DayPlay;
+                case InteractionKind.Shelf:
+                    return phase == GamePhase.DayPlay && target.shelf != null && ShelfUnlocked(target.shelf.genre);
                 case InteractionKind.UpgradeStand:
                     return phase == GamePhase.MorningPrep;
                 case InteractionKind.MysteryPerson:
                     return phase == GamePhase.EveningPrep && !save.foreignCassetteReceivedToday;
                 case InteractionKind.Television:
-                    return phase == GamePhase.NightPlay;
+                    return phase == GamePhase.NightPlay && CanReachTelevision(config.interactionRadius);
                 case InteractionKind.Door:
                     return phase == GamePhase.NightPlay;
                 default:
@@ -1479,15 +1365,38 @@ namespace VhsInheritance
             }
         }
 
+        private void UpdateInteractionHalo()
+        {
+            Transform target = hoveredCassette != null ? hoveredCassette.transform : nearestInteraction?.point;
+            interactionHalo.gameObject.SetActive(target != null);
+            if (target == null) return;
+
+            var marker = interactionHalo.transform;
+            SpriteRenderer shadow = hoveredCassette == null ? nearestInteraction?.shelf?.shadow : null;
+            if (shadow != null && shadow.sprite != null)
+            {
+                Transform shadowTransform = shadow.transform;
+                marker.SetPositionAndRotation(shadowTransform.position, shadowTransform.rotation);
+                marker.localScale = (marker.parent.worldToLocalMatrix * shadowTransform.localToWorldMatrix).lossyScale;
+                interactionHalo.sprite = shadow.sprite;
+            }
+            else
+            {
+                marker.position = target.position;
+                marker.localRotation = defaultInteractionHaloRotation;
+                marker.localScale = defaultInteractionHaloScale;
+                interactionHalo.sprite = defaultInteractionHaloSprite;
+            }
+        }
+
         private void UpdateInteractionPrompt()
         {
+            UpdateInteractionHalo();
             if (hoveredCassette != null)
             {
                 promptText.text = save.hands.Count >= CarryCapacity()
                     ? "Руки заняты · Q — положить верхнюю кассету на пол"
                     : "E — взять выделенную кассету";
-                interactionHalo.gameObject.SetActive(true);
-                interactionHalo.transform.position = hoveredCassette.transform.position;
                 return;
             }
             if (nearestInteraction == null)
@@ -1517,7 +1426,7 @@ namespace VhsInheritance
                     promptText.text = "E — поговорить";
                     break;
                 case InteractionKind.Television:
-                    promptText.text = save.foreignCassetteWatchedToday ? "Запись уже просмотрена" : "E — вставить чужую кассету";
+                    promptText.text = save.foreignCassetteWatchedToday ? PhaseHint() : "E — вставить чужую кассету";
                     break;
                 case InteractionKind.Door:
                     promptText.text = save.foreignCassetteWatchedToday ? "E — завершить день" : "Сначала посмотрите кассету";
@@ -1531,8 +1440,8 @@ namespace VhsInheritance
             {
                 case GamePhase.MorningPrep: return "Утром доступны улучшения. Справа — начать смену.";
                 case GamePhase.DayPlay: return save.hands.Count > 0 ? "ПКМ — рассмотреть · Q — положить кассету на пол" : string.Empty;
-                case GamePhase.EveningPrep: return save.foreignCassetteReceivedToday ? "Идите к телевизору" : "Найдите загадочного человека";
-                case GamePhase.NightPlay: return save.foreignCassetteWatchedToday ? "Идите к двери" : "Вставьте кассету в телевизор";
+                case GamePhase.EveningPrep: return save.foreignCassetteReceivedToday ? "Подойдите к телевизору спереди" : "Найдите загадочного человека";
+                case GamePhase.NightPlay: return save.foreignCassetteWatchedToday ? "Подойдите к двери «ВЫХОД», чтобы завершить день" : "Вставьте кассету в телевизор";
                 default: return string.Empty;
             }
         }
@@ -1786,14 +1695,15 @@ namespace VhsInheritance
             {
                 return;
             }
-            bool hasHands = save.hands.Count > 0;
-            handCassetteRenderer.gameObject.SetActive(hasHands);
-            handWorldLabel.text = hasHands ? save.hands.Count.ToString() : string.Empty;
-            if (hasHands)
-            {
-                CassetteData top = save.hands[0];
-                handCassetteRenderer.sprite = VhsSpriteFactory.Cassette(top.genre, top.isForeign);
-            }
+            CassetteData top = save.hands.Count > 0 ? save.hands[0] : null;
+            SetHeldCassetteVisual(handCassetteRenderer, top);
+            handWorldLabel.text = top != null ? save.hands.Count.ToString() : string.Empty;
+        }
+
+        private static void SetHeldCassetteVisual(SpriteRenderer renderer, CassetteData cassette)
+        {
+            if (cassette != null) renderer.sprite = VhsSpriteFactory.Cassette(cassette.genre, cassette.isForeign);
+            renderer.gameObject.SetActive(cassette != null);
         }
 
         private void SetAtmosphere(float amount)
@@ -1804,10 +1714,12 @@ namespace VhsInheritance
             globalLight.color = Color.Lerp(new Color(1f, 0.96f, 0.86f), new Color(0.52f, 0.64f, 0.9f), amount);
         }
 
-        private void UpdatePlayerDepth()
+        private static int WorldSortingOrder(float worldY) => 100 - Mathf.RoundToInt(worldY * 10f);
+
+        private void UpdateCharacterDepth()
         {
-            int order = 100 - Mathf.RoundToInt(player.position.y * 10f);
-            playerDepthGroup.sortingOrder = order;
+            playerDepthGroup.sortingOrder = WorldSortingOrder(player.position.y);
+            assistantDepthGroup.sortingOrder = WorldSortingOrder(assistantObject.transform.position.y);
             playerRenderer.sortingOrder = 0;
             handCassetteRenderer.sortingOrder = 2;
             player.Find("Shadow").GetComponent<SpriteRenderer>().sortingOrder = -1;
@@ -2176,6 +2088,17 @@ namespace VhsInheritance
                 return hash;
             }
         }
+
+#if UNITY_EDITOR
+        public void DebugSetMoney(int amount)
+        {
+            if (!Application.isPlaying || save == null) return;
+
+            save.totalMoney = Mathf.Max(0, amount);
+            UpdateHud();
+            RefreshUpgradeMenu();
+        }
+#endif
 
         public void DebugStartNewGame()
         {
