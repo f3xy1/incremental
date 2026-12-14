@@ -45,7 +45,7 @@ public static class VhsMenuAcceptance
         string first = File.ReadAllText("Temp/verification/menu-first-id.txt");
         Check((string)Field(menu, "selectedId") == first, "Remembered selection restored");
         Click(menu, "browserRename");
-        Submit((VhsNameDialog)Field(menu, "nameDialog"), "Мой архив");
+        Submit((VhsNameDialog)Field(menu, "renameDialog"), "Мой архив");
         Check(VhsSaveSystem.LoadSlot(first).saveDisplayName == "Мой архив", "Rename writes selected slot");
         Click(menu, "browserDelete");
         Check(((GameObject)Field(menu, "deleteConfirmation")).activeSelf, "Delete requires explicit confirmation");

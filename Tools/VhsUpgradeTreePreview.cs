@@ -16,7 +16,7 @@ public static class VhsUpgradeTreePreview
             foreach (var text in details.GetComponentsInChildren<TMPro.TMP_Text>()) text.ForceMeshUpdate();
             return new { upgrade = node.Upgrade.ToString(), stage = node.StageNumber,
                 position = ((RectTransform)node.transform).anchoredPosition,
-                sprite = UnityEditor.AssetDatabase.GetAssetPath(node.transform.Find("IconAndRoman").GetComponent<UnityEngine.UI.Image>().sprite),
+                sprite = UnityEditor.AssetDatabase.GetAssetPath(node.GetComponent<UnityEngine.UI.Image>().sprite),
                 overflow = details.GetComponentsInChildren<TMPro.TMP_Text>().Where(text => text.isTextOverflowing).Select(text => text.name).ToArray() };
         }).ToArray();
         tree.HideDetails(tree.Hovered);
@@ -27,6 +27,7 @@ public static class VhsUpgradeTreePreview
     {
         var game = UnityEngine.Object.FindAnyObjectByType<VhsGameController>();
         game.NewGame(); game.CurrentSave.totalMoney = 125;
+        typeof(VhsGameController).GetMethod("UpdateHud", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(game, null);
         typeof(VhsGameController).GetMethod("OpenUpgradeMenu", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(game, null);
         var tree = game.GetComponentInChildren<VhsUpgradeTree>();
         tree.ShowDetails(tree.Nodes.First(node => node.Upgrade == UpgradeType.CarryCapacity && node.TargetLevel == 1));

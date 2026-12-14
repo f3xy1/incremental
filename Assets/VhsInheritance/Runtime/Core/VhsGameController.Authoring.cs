@@ -374,40 +374,24 @@ namespace VhsInheritance
 
         private void BuildUpgradeMenu(Transform parent)
         {
-            upgradePanel = VhsUIFactory.Panel("UpgradeMenu", parent, new Color(0.26f, 0.21f, 0.32f, 0.55f),
-                Vector2.zero, Vector2.one, Vector2.one * 0.5f, Vector2.zero, Vector2.zero).gameObject;
-            var card = VhsUIFactory.Panel("Card", upgradePanel.transform, UiPaper, Vector2.one * 0.5f,
-                Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, new Vector2(1580, 950));
-            UiLabel(card.transform, "Caption", "УТРЕННЯЯ ПОДГОТОВКА", 17, 48, 26, 650, 28, UiTeal, true);
-            UiLabel(card.transform, "Header", "Улучшения салона", 39, 48, 66, 940, 54, UiCream, true);
-            upgradeMoneyText = UiLabel(card.transform, "Money", "$0", 34, 1250, 51, 275, 62, UiGold, true);
-            upgradeMoneyText.alignment = TextAlignmentOptions.MidlineRight;
-            upgradeTree = VhsUpgradeTree.Author(card.transform, this, config);
-            UiLabel(card.transform, "Hint", "Наведите курсор на ступень · E или Esc — вернуться в салон", 20, 48, 858, 1070, 46, UiMuted);
-            BindButton(UiAction(card.transform, "Close", "Вернуться в салон", 1240, 855, 292, 58, UiTeal, UiPaper, out _), "CloseUpgrades");
+            upgradePanel = VhsUIFactory.Rect("UpgradeMenu", parent, Vector2.zero, Vector2.one,
+                Vector2.one * 0.5f, Vector2.zero, Vector2.zero).gameObject;
             upgradePanel.SetActive(false);
+            upgradePanel.AddComponent<UnityEngine.UI.Image>().color = Color.clear;
+            upgradeTree = VhsUpgradeTree.Author(upgradePanel.transform, this, config, out upgradeMoneyText, out var close);
+            BindButton(close, "CloseUpgrades");
         }
 
         public void AuthorUpgradeTreeInPlace()
         {
             if (UnityEditor.EditorApplication.isPlaying) throw new System.InvalidOperationException("Stop Play before editing upgrade UI.");
-            var card = upgradePanel.transform.Find("Card");
-            if (card == null) throw new System.InvalidOperationException("Upgrade card is missing.");
-            card.Find("Header").GetComponent<TextMeshProUGUI>().text = "Улучшения салона";
-            card.Find("Hint").GetComponent<TextMeshProUGUI>().text = "Наведите курсор на ступень · E или Esc — вернуться в салон";
-            if (upgradeTree != null)
-            {
-                upgradeTree.AuthorAssistantStagesInPlace(config);
-                upgradeTree.AuthorTooltipLayoutInPlace();
-                upgradeTree.AuthorConnectionsInPlace();
-                return;
-            }
-            UnityEditor.Undo.RecordObject(this, "Replace upgrade rows with tree");
-            buttonBindings.RemoveAll(binding => binding.action == "Upgrade");
-            var oldGrid = card.Find("UpgradeGrid");
-            if (oldGrid != null) UnityEditor.Undo.DestroyObjectImmediate(oldGrid.gameObject);
-            upgradeTree = VhsUpgradeTree.Author(card, this, config);
-            UnityEditor.Undo.RegisterCreatedObjectUndo(upgradeTree.gameObject, "Create upgrade tree");
+            var previous = upgradePanel;
+            UnityEditor.Undo.RecordObject(this, "Update upgrade menu");
+            buttonBindings.RemoveAll(binding => binding.action == "Upgrade" || binding.action == "CloseUpgrades");
+            BuildUpgradeMenu(previous.transform.parent);
+            upgradePanel.transform.SetSiblingIndex(previous.transform.GetSiblingIndex());
+            UnityEditor.Undo.RegisterCreatedObjectUndo(upgradePanel, "Create upgrade menu");
+            UnityEditor.Undo.DestroyObjectImmediate(previous);
             UnityEditor.EditorUtility.SetDirty(this);
         }
 

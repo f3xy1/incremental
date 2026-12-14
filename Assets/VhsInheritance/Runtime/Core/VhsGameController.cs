@@ -1515,7 +1515,7 @@ namespace VhsInheritance
             {
                 return;
             }
-            upgradeMoneyText.text = $"${save.totalMoney}";
+            upgradeMoneyText.text = $"{save.totalMoney}$";
             if (upgradeTree != null) upgradeTree.Refresh();
         }
 

@@ -17,7 +17,7 @@ namespace VhsInheritance
         [SerializeField] private RectTransform saveListContent;
         [SerializeField] private VhsSaveSlotRow rowPrefab;
         [SerializeField] private TextMeshProUGUI saveInfoText, deleteInfoText;
-        [SerializeField] private VhsNameDialog nameDialog;
+        [SerializeField] private VhsNameDialog nameDialog, renameDialog;
         private string selectedId;
 
         private void Awake()
@@ -28,6 +28,7 @@ namespace VhsInheritance
             settingsPanel.SetActive(false);
             deleteConfirmation.SetActive(false);
             nameDialog.Close();
+            renameDialog.Close();
             newGameButton.onClick.AddListener(NewGame);
             continueButton.onClick.AddListener(OpenSaveManagement);
             savesButton.onClick.AddListener(OpenSaveManagement);
@@ -49,12 +50,13 @@ namespace VhsInheritance
         {
             if (Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame) return;
             if (nameDialog.IsOpen) nameDialog.Close();
+            else if (renameDialog.IsOpen) renameDialog.Close();
             else if (deleteConfirmation.activeSelf) deleteConfirmation.SetActive(false);
             else if (settingsPanel.activeSelf) settingsPanel.SetActive(false);
             else saveManagementPanel.SetActive(false);
         }
 
-        public void NewGame() => nameDialog.Open("Как назвать ваш салон?", "Мой видеосалон", VhsSceneFlow.NewGame);
+        public void NewGame() => nameDialog.Open("Как назвать ваш салон", "", VhsSceneFlow.NewGame);
 
         public void OpenSaveManagement()
         {
@@ -97,14 +99,14 @@ namespace VhsInheritance
         {
             var slot = VhsSaveSystem.ListSlots().FirstOrDefault(x => x.id == selectedId);
             if (slot == null) return;
-            nameDialog.Open("Переименовать салон", slot.name, name => { VhsSaveSystem.RenameSlot(slot.id, name); RefreshSaveList(); });
+            renameDialog.Open("Переименовать салон", "", name => { VhsSaveSystem.RenameSlot(slot.id, name); RefreshSaveList(); });
         }
         private void AskDelete()
         {
             var slot = VhsSaveSystem.ListSlots().FirstOrDefault(x => x.id == selectedId);
             if (slot == null) return;
             deleteInfoText.richText = false;
-            deleteInfoText.text = $"Удалить «{slot.name}»?\nПрогресс этого салона будет удалён.";
+            deleteInfoText.text = $"Удалить \"{slot.name}\"?";
             deleteConfirmation.SetActive(true);
         }
         private void DeleteSelected()

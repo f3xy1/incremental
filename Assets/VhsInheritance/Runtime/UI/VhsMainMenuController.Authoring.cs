@@ -32,7 +32,6 @@ namespace VhsInheritance
             canvas.worldCamera = camera;
             canvas.planeDistance = 1;
             BuildMainMenu(canvas.transform);
-            nameDialog = VhsNameDialog.Author(canvas.transform);
         }
 
         private void BuildSaveManagement(Transform parent)
@@ -87,63 +86,16 @@ namespace VhsInheritance
 
         private void BuildMainMenu(Transform parent)
         {
-            mainMenuPanel = VhsUIFactory.Panel("MainMenu", parent, new Color(0.32f, 0.26f, 0.37f, 0.45f),
+            mainMenuPanel = VhsUIFactory.Panel("MainMenu", parent, Color.clear,
                 Vector2.zero, Vector2.one, Vector2.one * 0.5f, Vector2.zero, Vector2.zero).gameObject;
-            var card = VhsUIFactory.Panel("MenuCard", mainMenuPanel.transform, UiPaper,
-                Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, new Vector2(1420, 890));
-            UiLabel(card.transform, "Edition", "1994  /  ВАША НОВАЯ СМЕНА", 18, 70, 50, 630, 30, UiTeal, true);
-            UiLabel(card.transform, "Title", "ВИДЕОСАЛОН\nНАСЛЕДСТВО", 64, 70, 118, 650, 176, UiCream, true);
-            UiLabel(card.transform, "Subtitle", "Днём — кассеты, посетители и маленький бизнес.\nНочью — записи, которых никто не оставлял.", 25, 74, 323, 590, 95, UiMuted);
-            var cassette = UiBox("HeroCassette", card.transform, 105, 455, 460, 275, Color.white);
-            cassette.sprite = VhsSpriteFactory.Cassette(CassetteGenre.Comedy);
-            cassette.type = UnityEngine.UI.Image.Type.Simple;
-            cassette.preserveAspect = true;
-            cassette.raycastTarget = false;
-            UiLabel(card.transform, "Story", "У каждой записи есть своя история.", 22, 74, 746, 630, 45, UiGold);
-            UiBox("Divider", card.transform, 744, 75, 2, 720, new Color32(179, 157, 190, 255)).raycastTarget = false;
-            UiLabel(card.transform, "MenuTitle", "Открыть салон", 34, 822, 122, 500, 56, UiCream, true);
-            UiLabel(card.transform, "MenuCaption", "Восемь минут до конца дневной смены", 19, 822, 186, 500, 43, UiMuted);
-            RectTransform actions = VhsUIFactory.Rect("Actions", card.transform, new Vector2(0, 1), new Vector2(0, 1),
-                new Vector2(0, 1), new Vector2(822, -275), new Vector2(505, 440));
-            var layout = actions.gameObject.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
-            layout.spacing = 17;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandHeight = false;
-            UnityEngine.UI.Button Action(string name, string label, Color color, Color textColor)
-            {
-                var button = VhsUIFactory.Button(name, actions, label, color, textColor, Vector2.zero, Vector2.zero,
-                    Vector2.one * 0.5f, Vector2.zero, new Vector2(505, 70), out var text);
-                text.fontSize = 25;
-                text.fontSizeMax = 25;
-                button.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().preferredHeight = 70;
-                return button;
-            }
-            newGameButton = Action("NewGame", "Новая игра", UiPink, UiInk);
-            continueButton = Action("Continue", "Продолжить", UiSurface, UiCream);
-
-            savesButton = Action("Saves", "Управление сохранениями", UiSurface, UiCream);
-            settingsButton = Action("Settings", "Настройки", UiSurface, UiCream);
-            exitButton = Action("Exit", "Выход", UiSurface, UiMuted);
-            UiLabel(card.transform, "Controls", "WASD  движение   /   E  действие   /   ПКМ  осмотр", 17, 822, 752, 510, 54, UiMuted);
-            BuildSaveManagement(parent);
+            AuthorMainMenuArtwork();
+            AuthorSaveManagementArtwork(parent);
             BuildSettings(parent);
         }
 
         private void BuildSettings(Transform parent)
         {
-            settingsPanel = VhsUIFactory.Panel("Settings", parent, new Color(0.26f, 0.21f, 0.32f, 0.55f), Vector2.zero, Vector2.one,
-                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero).gameObject;
-            UnityEngine.UI.Image card = VhsUIFactory.Panel("Card", settingsPanel.transform, UiPaper,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 420f));
-            VhsUIFactory.Text("Header", card.transform, "НАСТРОЙКИ", 42f, UiCream, TextAlignmentOptions.Center,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -35f), new Vector2(-40f, 70f), true);
-            VhsUIFactory.Text("Placeholder", card.transform, "Заглушка прототипа.\nГромкость и графические опции появятся позже.", 27f, UiTeal, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 15f), new Vector2(-70f, -130f), false);
-            UnityEngine.UI.Button close = VhsUIFactory.Button("Close", card.transform, "Назад", UiPink, UiCream,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 38f), new Vector2(300f, 76f), out _);
-            settingsClose = close;
-            settingsPanel.SetActive(false);
+            AuthorSettingsArtwork(parent);
         }
 
         private static UnityEngine.UI.Image UiBox(string name, Transform parent, float x, float y, float width, float height, Color color)

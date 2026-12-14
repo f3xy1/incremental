@@ -97,11 +97,14 @@ public static class VhsUpgradeTreeAcceptance
         Check(tree.transform.parent.Find("UpgradeGrid") == null, "Old list is removed");
         Check(UnityEngine.Object.FindObjectsByType<UnityEngine.EventSystems.EventSystem>().Length == 1,
             "Exactly one EventSystem");
-        Check(tree.Nodes.All(node => AssetDatabase.Contains(node.transform.Find("IconAndRoman").GetComponent<UnityEngine.UI.Image>().sprite)),
-            "Icon and roman numeral use saved sprite assets");
-        checks.Add("Four sectors, ten branches, 27 stages, saved composite sprites, one EventSystem");
+        Check(tree.Nodes.All(node => AssetDatabase.Contains(node.GetComponent<UnityEngine.UI.Image>().sprite)),
+            "Upgrade icons use saved sprite assets");
+        checks.Add("Four sectors, ten branches, 27 stages, saved icons, one EventSystem");
 
         var capacity = tree.Nodes.Where(node => node.Upgrade == UpgradeType.CarryCapacity).OrderBy(node => node.TargetLevel).ToArray();
+        Check(tree.Nodes.All(node => node.transform.Find("Locked").gameObject.activeSelf == (node.TargetLevel > 0)
+            && node.transform.Find("Locked/Level").GetComponent<TMP_Text>().text == node.StageNumber.ToString()),
+            "Unpurchased upgrades show their stage number");
         Check(capacity.Length == 3 && !capacity[0].Button.interactable && capacity[1].Button.interactable && !capacity[2].Button.interactable,
             "I is base, II purchasable, III depends on II");
         Check(!game.TryPurchaseUpgrade(UpgradeType.CarryCapacity, 2) && game.CurrentSave.totalMoney == 200, "Cannot buy future stage directly");
@@ -121,7 +124,7 @@ public static class VhsUpgradeTreeAcceptance
         Check(hoverPath.GetComponent<CanvasRenderer>() != null && hoverPath.canvasRenderer.GetMesh().vertexCount > 0,
             "Hovered path has visible rendering geometry");
         Check(tree.Nodes.All(node => node.transform.GetSiblingIndex() > hoverPath.transform.GetSiblingIndex()),
-            "Entire highlighted route stays underneath upgrade circles");
+            "Entire highlighted route stays underneath upgrade icons");
         checks.Add("Actual hover shows effect, price, sector name and illuminated path");
 
         Point(capacity[2]); yield return Frames();
@@ -131,6 +134,8 @@ public static class VhsUpgradeTreeAcceptance
         InputSystem.QueueStateEvent(mouse, new MouseState { position = position }.WithButton(MouseButton.Left)); yield return Frames();
         InputSystem.QueueStateEvent(mouse, new MouseState { position = position }); yield return Frames();
         Check(game.CurrentSave.upgradeLevels[0] == 1 && game.CurrentSave.totalMoney == 180, "Actual click purchases only II for $20");
+        Check(!capacity[1].transform.Find("Locked").gameObject.activeSelf && ((TMP_Text)Field(game, "upgradeMoneyText")).text == "180$",
+            "Purchase removes the overlay and updates the balance");
         Check(capacity[2].Button.interactable && !capacity[1].Button.interactable, "Purchase unlocks III and disables purchased node");
         Check(!game.TryPurchaseUpgrade(UpgradeType.CarryCapacity, 1) && game.CurrentSave.totalMoney == 180, "Cannot buy same node twice");
         checks.Add("Actual click buys correct tier, unlocks successor, rejects duplicates");
@@ -177,11 +182,11 @@ public static class VhsUpgradeTreeAcceptance
                 Check(!tooltipBounds.Overlaps(new Rect(rect.anchoredPosition + rect.rect.position, rect.rect.size)),
                     "Tooltip leaves every node visible when hovering " + node.Upgrade);
             }
-            var hub = (RectTransform)tree.transform.Find("CentralPlaceholderRim");
-            Check(!tooltipBounds.Overlaps(new Rect(hub.anchoredPosition + hub.rect.position, hub.rect.size)),
-                "Tooltip leaves central placeholder visible");
+            var close = (RectTransform)tree.transform.Find("Close");
+            Check(!tooltipBounds.Overlaps(new Rect(close.anchoredPosition + close.rect.position, close.rect.size)),
+                "Tooltip leaves the back button visible");
         }
-        checks.Add("Every tooltip fits its full text and leaves all stages and central hub visible");
+        checks.Add("Every tooltip fits its full text and leaves all stages and back button visible");
         tree.HideDetails(tree.Hovered);
         Point(assistant[3]); yield return Frames();
         Check(tree.Hovered == assistant[3], "Pointer enters the final assistant stage");

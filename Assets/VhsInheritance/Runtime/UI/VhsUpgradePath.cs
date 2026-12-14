@@ -7,46 +7,55 @@ namespace VhsInheritance
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class VhsUpgradePath : UnityEngine.UI.MaskableGraphic
     {
-        [SerializeField] private float lineWidth = 4.5f;
-        [SerializeField] private Vector2[] points = new Vector2[0];
+        [SerializeField] private float lineWidth = 5.5f;
+        [SerializeField] private Vector2[] route = new Vector2[0];
 
-        public void SetPath(IReadOnlyList<Vector2> route)
+        public void SetPath(IReadOnlyList<Vector2> path, float width = 5.5f)
         {
-            var clean = new List<Vector2>();
-            for (int i = 0; i < route.Count; i++)
-            {
-                // Avoid a one-pixel trunk producing two overlapping miters at the middle branch.
-                if (clean.Count > 0 && i < route.Count - 1 && Vector2.Distance(clean[clean.Count - 1], route[i]) < lineWidth)
-                    continue;
-                clean.Add(route[i]);
-            }
-            points = clean.ToArray();
+            lineWidth = width;
+            route = new Vector2[path.Count];
+            for (int index = 0; index < path.Count; index++) route[index] = path[index];
             SetVerticesDirty();
         }
 
         protected override void OnPopulateMesh(UnityEngine.UI.VertexHelper mesh)
         {
             mesh.Clear();
-            if (points.Length < 2) return;
-            float halfWidth = lineWidth * 0.5f;
-            float feather = 0.75f / Mathf.Max(canvas != null ? canvas.scaleFactor : 1, 0.01f);
-            Color edge = color; edge.a = 0;
-            for (int i = 0; i < points.Length; i++)
+            if (route.Length < 2) return;
+            var points = new List<Vector2> { route[0] };
+            var random = new System.Random(route[0].GetHashCode());
+            for (int segment = 1; segment < route.Length; segment++)
             {
-                Vector2 before = i > 0 ? (points[i] - points[i - 1]).normalized : (points[1] - points[0]).normalized;
-                Vector2 after = i < points.Length - 1 ? (points[i + 1] - points[i]).normalized : before;
+                Vector2 start = route[segment - 1];
+                Vector2 delta = route[segment] - start;
+                int steps = Mathf.CeilToInt(delta.magnitude / 1.5f);
+                Vector2 normal = new Vector2(-delta.y, delta.x).normalized;
+                for (int step = 1; step < steps; step++)
+                {
+                    float jitter = (float)random.NextDouble() * 1.4f - 0.7f;
+                    points.Add(start + delta * ((float)step / steps) + normal * jitter);
+                }
+                if (steps > 0) points.Add(route[segment]);
+            }
+            float feather = 0.6f / Mathf.Max(canvas != null ? canvas.scaleFactor : 1, 0.01f);
+            Color edge = color; edge.a = 0;
+            for (int index = 0; index < points.Count; index++)
+            {
+                Vector2 before = index > 0 ? (points[index] - points[index - 1]).normalized : (points[1] - points[0]).normalized;
+                Vector2 after = index < points.Count - 1 ? (points[index + 1] - points[index]).normalized : before;
                 Vector2 normalBefore = new Vector2(-before.y, before.x);
                 Vector2 normalAfter = new Vector2(-after.y, after.x);
                 Vector2 miter = (normalBefore + normalAfter).normalized;
                 float length = Mathf.Min(1 / Mathf.Max(Vector2.Dot(miter, normalAfter), 0.25f), 4);
+                float halfWidth = lineWidth * 0.5f + (float)random.NextDouble() * 0.65f - 0.325f;
                 Vector2 inner = miter * (halfWidth * length);
                 Vector2 outer = miter * ((halfWidth + feather) * length);
-                mesh.AddVert(points[i] - outer, edge, Vector2.zero);
-                mesh.AddVert(points[i] - inner, color, Vector2.zero);
-                mesh.AddVert(points[i] + inner, color, Vector2.zero);
-                mesh.AddVert(points[i] + outer, edge, Vector2.zero);
-                if (i == 0) continue;
-                int previous = (i - 1) * 4, current = i * 4;
+                mesh.AddVert(points[index] - outer, edge, Vector2.zero);
+                mesh.AddVert(points[index] - inner, color, Vector2.zero);
+                mesh.AddVert(points[index] + inner, color, Vector2.zero);
+                mesh.AddVert(points[index] + outer, edge, Vector2.zero);
+                if (index == 0) continue;
+                int previous = (index - 1) * 4, current = index * 4;
                 for (int strip = 0; strip < 3; strip++)
                 {
                     mesh.AddTriangle(previous + strip, previous + strip + 1, current + strip);

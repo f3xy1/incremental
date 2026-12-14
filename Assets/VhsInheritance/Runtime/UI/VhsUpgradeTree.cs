@@ -7,18 +7,8 @@ namespace VhsInheritance
 {
     public sealed partial class VhsUpgradeTree : MonoBehaviour
     {
-        [Serializable] private sealed class Connection
-        {
-            public UnityEngine.UI.Image image;
-            public int sector;
-            public int branch;
-            public int targetLevel;
-            public Color color;
-        }
-
         [SerializeField] private VhsGameController game;
         [SerializeField] private List<VhsUpgradeNode> nodes = new List<VhsUpgradeNode>();
-        [SerializeField] private List<Connection> connections = new List<Connection>();
         [SerializeField] private VhsUpgradePath highlightedPath;
         [SerializeField] private List<TextMeshProUGUI> sectorLabels = new List<TextMeshProUGUI>();
         [SerializeField] private RectTransform tooltip;
@@ -39,7 +29,7 @@ namespace VhsInheritance
         }
 
         private void OnEnable() { if (game != null) Initialize(game); }
-        private void OnDisable() { if (hovered != null) hovered.Highlight(false); hovered = null; HideTooltip(); }
+        private void OnDisable() { hovered = null; HideTooltip(); }
 
         public void Refresh()
         {
@@ -63,21 +53,12 @@ namespace VhsInheritance
         public void ShowDetails(VhsUpgradeNode node)
         {
             if (game == null || game.CurrentSave == null) return;
-            if (hovered != null) hovered.Highlight(false);
             hovered = node;
-            node.Highlight(true);
             highlightedPath.SetPath(node.ConnectionPath);
             highlightedPath.color = node.SectorColor;
             highlightedPath.gameObject.SetActive(true);
             for (int i = 0; i < sectorLabels.Count; i++) sectorLabels[i].gameObject.SetActive(i == node.Sector);
             FillTooltip(node);
-            Vector2 point = ((RectTransform)node.transform).anchoredPosition;
-            // Use the central gap on the opposite side of the hub, leaving every node visible.
-            var rect = ((RectTransform)transform).rect;
-            Vector2 halfSize = tooltip.sizeDelta * 0.5f;
-            float y = point.y > 0 ? -185 : 185;
-            tooltip.anchoredPosition = new Vector2(Mathf.Clamp(0, rect.xMin + halfSize.x + 8, rect.xMax - halfSize.x - 8),
-                Mathf.Clamp(y, rect.yMin + halfSize.y + 8, rect.yMax - halfSize.y - 8));
             tooltip.gameObject.SetActive(true);
             tooltip.SetAsLastSibling();
         }
@@ -85,7 +66,7 @@ namespace VhsInheritance
         public void HideDetails(VhsUpgradeNode node)
         {
             if (hovered != node) return;
-            node.Highlight(false); hovered = null; HideTooltip();
+            hovered = null; HideTooltip();
         }
 
         private void HideTooltip()
@@ -112,7 +93,7 @@ namespace VhsInheritance
             tooltipStatus.text = current >= node.TargetLevel ? (node.TargetLevel == 0 ? "Базовая ступень уже открыта" : "Уже приобретено") :
                 node.TargetLevel > current + 1 ? "Сначала откройте предыдущую ступень" :
                 game.CurrentSave.totalMoney < cost ? "Недостаточно денег" :
-                game.CurrentPhase != GamePhase.MorningPrep ? "Покупки доступны утром" : "Нажмите на кружок, чтобы купить";
+                game.CurrentPhase != GamePhase.MorningPrep ? "Покупки доступны утром" : "Нажмите на значок, чтобы купить";
         }
 
         private string EffectAt(UpgradeTrack track, int level)

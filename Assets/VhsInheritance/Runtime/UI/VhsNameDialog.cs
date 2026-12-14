@@ -20,7 +20,16 @@ namespace VhsInheritance
             confirm.onClick.AddListener(Confirm);
             cancel.onClick.AddListener(Close);
             input.onSubmit.AddListener(_ => Confirm());
+            if (input.placeholder != null)
+            {
+                input.customCaretColor = true;
+                input.onValueChanged.AddListener(UpdateCaret);
+                UpdateCaret(input.text);
+            }
         }
+
+        private void UpdateCaret(string value) => input.caretColor =
+            string.IsNullOrEmpty(value) ? Color.clear : input.textComponent.color;
 
         public void Open(string heading, string initialName, Action<string> action)
         {
@@ -44,6 +53,18 @@ namespace VhsInheritance
         }
 
 #if UNITY_EDITOR
+        public static VhsNameDialog AuthorMenu(GameObject panel, TextMeshProUGUI heading, TMP_InputField field,
+            TextMeshProUGUI message, Button accept, Button dismiss)
+        {
+            var dialog = panel.AddComponent<VhsNameDialog>();
+            dialog.title = heading;
+            dialog.input = field;
+            dialog.error = message;
+            dialog.confirm = accept;
+            dialog.cancel = dismiss;
+            return dialog;
+        }
+
         public static VhsNameDialog Author(Transform parent)
         {
             var cream = new Color32(255, 242, 204, 255);
