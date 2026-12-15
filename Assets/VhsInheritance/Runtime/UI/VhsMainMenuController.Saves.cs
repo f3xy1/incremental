@@ -88,7 +88,7 @@ namespace VhsInheritance
             return card;
         }
 
-        private static VhsNameDialog NameCard(Transform parent, bool rename)
+        internal static VhsNameDialog NameCard(Transform parent, bool rename)
         {
             var card = DialogCard(parent, rename ? "RenameDialog" : "SaveNameDialog", rename ? "namechange" : "newgame",
                 "Готово", out var confirm, out var cancel);

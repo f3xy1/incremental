@@ -16,13 +16,7 @@ namespace VhsInheritance
             if (HasAuthoredScene) return;
             BuildWorld();
             BuildUI();
-            saveNameDialog = VhsNameDialog.Author(canvas.transform);
             hudRoot.SetActive(true);
-            moneyText.text = "$0";
-            phaseText.text = "День 1 · Утро";
-            handsText.text = "В руках: 0/1";
-            orderText.text = "Здесь появится заказ посетителя";
-            promptText.text = "Перед сменой можно купить улучшения у стойки";
             foreach (var shelf in shelves) shelf.root.SetActive(true);
         }
 
@@ -289,87 +283,185 @@ namespace VhsInheritance
             BuildShelfBrowser(canvasTransform);
         }
 
+        public void AuthorHudInPlace()
+        {
+            if (Application.isPlaying) throw new System.InvalidOperationException("Stop Play before editing the HUD.");
+            var previous = hudRoot;
+            UnityEditor.Undo.RecordObject(this, "Update salon HUD");
+            buttonBindings.RemoveAll(binding => binding.action == "StartDay");
+            BuildHud(previous.transform.parent);
+            hudRoot.transform.SetSiblingIndex(previous.transform.GetSiblingIndex());
+            UnityEditor.Undo.RegisterCreatedObjectUndo(hudRoot, "Create salon HUD");
+            UnityEditor.Undo.DestroyObjectImmediate(previous);
+            UnityEditor.EditorUtility.SetDirty(this);
+        }
+
         private void BuildHud(Transform parent)
         {
-            RectTransform root = VhsUIFactory.Rect("HUD", parent, Vector2.zero, Vector2.one, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
+            var center = Vector2.one * 0.5f;
+            var top = new Vector2(0.5f, 1);
+            var bottom = new Vector2(0.5f, 0);
+            var left = new Vector2(0, 1);
+            var root = VhsUIFactory.Rect("HUD", parent, Vector2.zero, Vector2.one, center, Vector2.zero, Vector2.zero);
             hudRoot = root.gameObject;
-            UnityEngine.UI.Image bar = VhsUIFactory.Panel("TopBar", root, new Color(0, 0, 0, 0),
-                new Vector2(0, 1), Vector2.one, new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 106));
+            var bar = VhsUIFactory.Rect("TopBar", root, left, Vector2.one, top, Vector2.zero, new Vector2(0, 128));
             topBarObject = bar.gameObject;
-            var wallet = UiBox("Wallet", bar.transform, 24, 20, 232, 74, UiSurface);
-            UiLabel(wallet.transform, "Caption", "КАССА САЛОНА", 15, 18, 9, 196, 22, UiMuted);
-            moneyText = UiLabel(wallet.transform, "Money", "$0", 31, 18, 31, 196, 35, UiGold, true);
-            var shift = VhsUIFactory.Panel("Shift", bar.transform, UiSurface, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(640, 74));
-            phaseText = UiLabel(shift.transform, "Phase", "", 22, 22, 9, 460, 56, UiCream, true);
-            timerText = UiLabel(shift.transform, "Timer", "", 32, 502, 9, 120, 56, UiTeal, true);
-            var inventory = VhsUIFactory.Panel("Inventory", bar.transform, UiSurface, Vector2.one, Vector2.one, Vector2.one,
-                new Vector2(-24, -20), new Vector2(326, 74));
-            handsText = UiLabel(inventory.transform, "Hands", "", 20, 20, 9, 172, 56, UiCream, true);
-            inventoryIcons = new UnityEngine.UI.Image[4];
-            for (int i = 0; i < 4; i++)
-            {
-                var icon = UiBox("Held " + i, inventory.transform, 195 + i * 28, 22, 24, 30, UiMuted);
-                icon.sprite = VhsSpriteFactory.Cassette(CassetteGenre.Action);
-                icon.type = UnityEngine.UI.Image.Type.Simple;
-                icon.preserveAspect = true;
-                icon.raycastTarget = false;
-                inventoryIcons[i] = icon;
-            }
-            var order = VhsUIFactory.Panel("OrderPanel", root, UiSurface, Vector2.one, Vector2.one, Vector2.one,
-                new Vector2(-24, -120), new Vector2(320, 306));
+            var wallet = HudImage("Wallet", bar, "money_background", left, 64, -32);
+            HudImage("Coin", wallet, "coin_icon", left, 16, -16);
+            moneyText = HudLabel("Money", wallet, "0", 40, 58, 0, 156, 64, TextAlignmentOptions.Left);
+            moneyText.color = new Color32(69, 77, 164, 255);
+            var shift = HudImage("Shift", bar, "dayinfo_background", top, 32, -32);
+            phaseText = HudLabel("Phase", shift, "День 1 / Подготовка", 40, 32, 0, 512, 96);
+            timerText = HudLabel("Timer", shift, "", 32, 440, 0, 104, 96, TextAlignmentOptions.Right);
+            var inventory = HudImage("Inventory", bar, "handinfo_background", Vector2.one, -64, -32);
+            handsText = HudLabel("Hands", inventory, "В руках 0/1", 40, 8, 0, 272, 64);
+
+            var order = HudImage("OrderPanel", root, "orderlist_background", Vector2.one, -55, -128);
             orderPanelObject = order.gameObject;
-            UiLabel(order.transform, "Header", "ЗАКАЗ У ПРИЛАВКА", 17, 22, 19, 276, 30, UiTeal, true);
-            orderText = UiLabel(order.transform, "Order", "", 23, 22, 61, 276, 167, UiCream);
-            patienceText = UiLabel(order.transform, "Patience", "", 16, 22, 237, 276, 30, UiMuted);
-            var track = UiBox("PatienceTrack", order.transform, 22, 280, 276, 5, new Color32(191, 172, 204, 255));
-            patienceFill = VhsUIFactory.Panel("PatienceFill", track.transform, UiTeal, Vector2.zero, Vector2.one,
-                Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
-            patienceFill.type = UnityEngine.UI.Image.Type.Filled;
-            patienceFill.fillMethod = UnityEngine.UI.Image.FillMethod.Horizontal;
-            patienceFill.fillOrigin = 0;
-            patienceFill.raycastTarget = false;
-            var prompt = VhsUIFactory.Panel("PromptPanel", root, UiSurface,
-                new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(900, 58));
-            promptText = VhsUIFactory.Text("Prompt", prompt.transform, "", 23, UiCream, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, Vector2.one * 0.5f, Vector2.zero, new Vector2(-28, -8));
-            tutorialPanel = VhsUIFactory.Panel("TutorialToast", root, UiPaper, new Vector2(0.5f, 1), new Vector2(0.5f, 1),
-                new Vector2(0.5f, 1), new Vector2(0, -122), new Vector2(770, 68)).gameObject;
-            tutorialText = VhsUIFactory.Text("Tutorial", tutorialPanel.transform, "", 23, UiInk, TextAlignmentOptions.Center,
-                Vector2.zero, Vector2.one, Vector2.one * 0.5f, Vector2.zero, new Vector2(-38, -12), true);
+            HudLabel("Header", order, "Заказ у прилавка", 20, 32, 38, 248, 34, TextAlignmentOptions.Left);
+            orderText = HudLabel("Order", order, "", 20, 32, 103, 246, 130, TextAlignmentOptions.TopLeft);
+            patienceText = HudLabel("Patience", order, "", 16, 32, 235, 244, 28, TextAlignmentOptions.Left);
+            var track = VhsUIFactory.Rect("PatienceTrack", order, left, left, left, new Vector2(32, -282), new Vector2(192, 12));
+            DrawTimerStroke(track, Color.white);
+            patienceFill = VhsUIFactory.Rect("PatienceFill", track, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, track.sizeDelta);
+            patienceFill.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            DrawTimerStroke(patienceFill, VhsUITheme.TextColor);
+            orderPanelObject.SetActive(false);
+
+            var help = HudImage("PromptPanel", root, "hotkeyhelp_background", bottom, 0, 52);
+            promptText = HudLabel("Prompt", help, "", 32, 16, 1, 744, 39);
+            controlsText = HudLabel("Controls", help, "WASD ходьба · Q сброс · ПКМ осмотр · Esc пауза", 36, 16, 0, 744, 72);
+            var tutorial = HudImage("TutorialToast", root, "instruction_background", top, 36.5f, -160);
+            tutorialPanel = tutorial.gameObject;
+            tutorialText = HudLabel("Tutorial", tutorial, "", 36, 14, 24, 548, 120);
+            tutorialText.textWrappingMode = TextWrappingModes.Normal;
             tutorialPanel.SetActive(false);
             feedbackText = VhsUIFactory.Text("Feedback", root, "", 24, UiGold, TextAlignmentOptions.Center,
-                new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 100), new Vector2(820, 42), true);
+                bottom, bottom, bottom, new Vector2(0, 135), new Vector2(820, 42), true);
             feedbackText.gameObject.SetActive(false);
-            UiLabel(root, "Controls", "WASD ходьба · Q сброс · ПКМ осмотр · Esc пауза", 17, 24, 1040, 475, 26, UiPaper);
-            startDayButton = VhsUIFactory.Button("StartDay", root, "Начать смену", UiPink, UiInk,
-                new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-24, 22), new Vector2(290, 58), out _);
+            var start = HudImage("StartDay", root, "gamestart_button", new Vector2(1, 0), -17, 56);
+            startDayButton = start.gameObject.AddComponent<UnityEngine.UI.Button>();
+            startDayButton.targetGraphic = start.GetComponent<UnityEngine.UI.Image>();
+            startDayButton.targetGraphic.raycastTarget = true;
+            HudLabel("Label", start, "Начать смену", 40, 4, 0, 228, 64).color = moneyText.color;
             BindButton(startDayButton, "StartDay");
         }
 
-        private UnityEngine.UI.Button MenuButton(Transform parent, string label, float y, Color color, out TextMeshProUGUI text)
+        private static void DrawTimerStroke(Transform parent, Color color)
         {
-            return VhsUIFactory.Button(label.Replace(" ", string.Empty) + "Button", parent, label, color, color == UiTeal ? UiPaper : UiInk,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(560f, 78f), out text);
+            var rect = VhsUIFactory.Rect("Stroke", parent, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(192, 12));
+            var stroke = rect.gameObject.AddComponent<VhsUpgradePath>();
+            stroke.raycastTarget = false;
+            stroke.color = color;
+            stroke.SetPath(new[] { new Vector2(0, 6), new Vector2(192, 6) }, 3.5f);
+        }
+
+        private static RectTransform HudImage(string name, Transform parent, string asset, Vector2 anchor, float horizontal, float vertical)
+        {
+            var sprite = Resources.Load<Sprite>("Art/Hud/" + asset)
+                ?? throw new System.InvalidOperationException("Missing HUD sprite: " + asset);
+            var rect = VhsUIFactory.Rect(name, parent, anchor, anchor, anchor, new Vector2(horizontal, vertical), sprite.rect.size);
+            var image = rect.gameObject.AddComponent<UnityEngine.UI.Image>();
+            image.sprite = sprite;
+            image.raycastTarget = false;
+            return rect;
+        }
+
+        private static TextMeshProUGUI HudLabel(string name, Transform parent, string value, float size, float horizontal,
+            float vertical, float width, float height, TextAlignmentOptions alignment = TextAlignmentOptions.Center)
+        {
+            var corner = new Vector2(0, 1);
+            var rect = VhsUIFactory.Rect(name, parent, corner, corner, corner, new Vector2(horizontal, -vertical), new Vector2(width, height));
+            var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
+            label.font = VhsUITheme.MenuFont;
+            label.text = value;
+            label.color = VhsUITheme.TextColor;
+            label.alignment = alignment;
+            label.fontSize = label.fontSizeMax = size;
+            label.fontSizeMin = size * 0.55f;
+            label.enableAutoSizing = true;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        public void AuthorPauseMenuInPlace()
+        {
+            if (Application.isPlaying) throw new System.InvalidOperationException("Stop Play before editing the pause menu.");
+            var previous = pausePanel;
+            var previousDialog = saveNameDialog;
+            UnityEditor.Undo.RecordObject(this, "Update pause menu");
+            buttonBindings.RemoveAll(binding => binding.button != null && binding.button.transform.IsChildOf(previous.transform));
+            BuildPauseMenu(previous.transform.parent);
+            pausePanel.transform.SetSiblingIndex(previous.transform.GetSiblingIndex());
+            UnityEditor.Undo.RegisterCreatedObjectUndo(pausePanel, "Create pause menu");
+            UnityEditor.Undo.RegisterCreatedObjectUndo(saveNameDialog.gameObject, "Create save dialog");
+            if (previousDialog != null) UnityEditor.Undo.DestroyObjectImmediate(previousDialog.gameObject);
+            UnityEditor.Undo.DestroyObjectImmediate(previous);
+            UnityEditor.EditorUtility.SetDirty(this);
         }
 
         private void BuildPauseMenu(Transform parent)
         {
-            pausePanel = VhsUIFactory.Panel("PauseMenu", parent, new Color(0.26f, 0.21f, 0.32f, 0.55f), Vector2.zero, Vector2.one,
-                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero).gameObject;
-            UnityEngine.UI.Image card = VhsUIFactory.Panel("Card", pausePanel.transform, UiPaper,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(660f, 650f));
-            VhsUIFactory.Text("Header", card.transform, "ПАУЗА", 46f, UiCream, TextAlignmentOptions.Center,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -32f), new Vector2(-40f, 80f), true);
-            UnityEngine.UI.Button resume = MenuButton(card.transform, "Продолжить", -155f, UiTeal, out _);
-            BindButton(resume, "Pause");
-            UnityEngine.UI.Button saveButton = MenuButton(card.transform, "Сохранить", -260f, UiPurple, out _);
-            BindButton(saveButton, "Save");
-            UnityEngine.UI.Button menu = MenuButton(card.transform, "В главное меню", -470f, UiPink, out _);
-            BindButton(menu, "Menu");
-            var saveAs = MenuButton(card.transform, "Сохранить в новый слот", -365f, UiPurple, out _);
-            BindButton(saveAs, "SaveAs");
+            Sprite Art(string name) => Resources.Load<Sprite>("Art/Pause/" + name)
+                ?? throw new System.InvalidOperationException("Missing pause sprite: " + name);
+            var center = Vector2.one * 0.5f;
+            pausePanel = VhsUIFactory.Rect("PauseMenu", parent, Vector2.zero, Vector2.one, center, Vector2.zero, Vector2.zero).gameObject;
             pausePanel.SetActive(false);
+            pausePanel.AddComponent<UnityEngine.UI.Image>().color = new Color(0.26f, 0.21f, 0.32f, 0.55f);
+            var paper = Art("pause_background");
+            var card = VhsUIFactory.Rect("Card", pausePanel.transform, center, center, center, Vector2.zero, paper.rect.size);
+            card.gameObject.AddComponent<UnityEngine.UI.Image>().sprite = paper;
+            pauseCard = card.gameObject;
+            HudLabel("Header", card, "Пауза", 64, 0, 12, 896, 104);
+
+            TextMeshProUGUI AddButton(string action, string asset, string caption, float offset, RectTransform container = null)
+            {
+                bool isClose = container != null;
+                var top = new Vector2(0.5f, 1);
+                var normal = Art(asset);
+                var hover = Art(asset + "_hover");
+                var size = normal.rect.size;
+                var rect = VhsUIFactory.Rect(action, container ?? card, top, top, top, new Vector2(isClose ? 263 : 0, -offset), size);
+                var image = rect.gameObject.AddComponent<UnityEngine.UI.Image>();
+                image.sprite = normal;
+                var button = rect.gameObject.AddComponent<UnityEngine.UI.Button>();
+                button.targetGraphic = image;
+                button.transition = UnityEngine.UI.Selectable.Transition.SpriteSwap;
+                button.spriteState = new UnityEngine.UI.SpriteState
+                    { highlightedSprite = hover, pressedSprite = hover, selectedSprite = hover };
+                BindButton(button, action);
+                var label = HudLabel("Label", rect, caption, isClose ? 40 : 48, 0, 0, isClose ? 320 : size.x, size.y);
+                label.color = new Color32(69, 77, 164, 255);
+                return label;
+            }
+
+            AddButton("Pause", "resume_button", "Продолжить", 160);
+            pauseSaveLabel = AddButton("Save", "save_button", "Сохранить", 288);
+            AddButton("SaveAs", "save_newslot_button", "Сохранить в новый слот", 416);
+            AddButton("PauseSettings", "settings_button", "Настройки", 544);
+            AddButton("Menu", "mainmenu_button", "В главное меню", 672);
+            var background = Art("settings_background");
+            var settings = VhsUIFactory.Rect("Settings", pausePanel.transform, center, center, center, Vector2.zero, background.rect.size);
+            pauseSettings = settings.gameObject;
+            pauseSettings.SetActive(false);
+            pauseSettings.AddComponent<UnityEngine.UI.Image>().sprite = background;
+            HudLabel("Header", settings, "Настройки", 64, 4, 10, 896, 108);
+            UnityEngine.UI.Slider VolumeRow(string name, string asset, string caption, float offset, out TextMeshProUGUI value)
+            {
+                var corner = new Vector2(0, 1);
+                var sprite = Art(asset);
+                var row = VhsUIFactory.Rect(name, settings, corner, corner, corner, new Vector2(68, -offset), sprite.rect.size);
+                row.gameObject.AddComponent<UnityEngine.UI.Image>().sprite = sprite;
+                HudLabel("Caption", row, caption, 40, 52, 0, 480, 50, TextAlignmentOptions.Left);
+                value = HudLabel("Value", row, "100", 36, 624, 0, 108, 50, TextAlignmentOptions.Right);
+                return VhsMainMenuController.VolumeBar(row, VhsUITheme.TextColor);
+            }
+            var music = VolumeRow("Music", "music_back", "Музыка", 161, out var musicValue);
+            var sounds = VolumeRow("Sounds", "sounds_back", "Звуки", 321, out var soundsValue);
+            pauseSettings.AddComponent<VhsSettingsPanel>().Configure(music, sounds, musicValue, soundsValue);
+            AddButton("ClosePauseSettings", "close_button", "Закрыть", 513, settings);
+            saveNameDialog = VhsMainMenuController.NameCard(parent, false);
         }
 
         private void BuildUpgradeMenu(Transform parent)

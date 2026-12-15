@@ -66,14 +66,18 @@ namespace VhsInheritance
             row.gameObject.AddComponent<Image>().color = new Color32(183, 183, 183, 51);
             SettingsText(row, "Caption", caption, 36, 48, 0, 560, 52);
             value = SettingsText(row, "Value", "100", 36, 650, 0, 82, 52, TextAlignmentOptions.MidlineRight);
+            return VolumeBar(row, new Color32(106, 250, 148, 255));
+        }
+
+        internal static Slider VolumeBar(Transform row, Color tint)
+        {
             var track = SettingsRect("Slider", row, 28, 54, 712, 32);
             var hit = track.gameObject.AddComponent<Image>();
             hit.color = Color.clear;
-            Color green = new Color32(106, 250, 148, 255);
             void Edge(string edgeName, float x, float top, float w, float h)
             {
                 var edge = SettingsRect(edgeName, track, x, top, w, h).gameObject.AddComponent<Image>();
-                edge.color = green; edge.raycastTarget = false;
+                edge.color = tint; edge.raycastTarget = false;
             }
             Edge("Top", 0, 0, 712, 4); Edge("Bottom", 0, 28, 712, 4);
             Edge("Left", 0, 0, 4, 32); Edge("Right", 708, 0, 4, 32);
@@ -81,7 +85,7 @@ namespace VhsInheritance
                 Vector2.zero, new Vector2(-24, -16));
             var fill = VhsUIFactory.Rect("Fill", area, Vector2.zero, Vector2.one, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
             var fillImage = fill.gameObject.AddComponent<Image>();
-            fillImage.color = green; fillImage.raycastTarget = false;
+            fillImage.color = tint; fillImage.raycastTarget = false;
             var slider = track.gameObject.AddComponent<Slider>();
             slider.fillRect = fill;
             slider.minValue = 0; slider.maxValue = 100; slider.wholeNumbers = true;

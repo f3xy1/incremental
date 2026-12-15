@@ -120,6 +120,8 @@ namespace VhsInheritance
         [SerializeField] private UnityEngine.UI.Button startDayButton;
 
         [SerializeField] private GameObject pausePanel;
+        [SerializeField] private TextMeshProUGUI pauseSaveLabel;
+        [SerializeField] private GameObject pauseCard, pauseSettings;
         [SerializeField] private GameObject upgradePanel;
         [SerializeField] private TextMeshProUGUI upgradeMoneyText;
         [SerializeField] private GameObject resultsPanel;
@@ -139,12 +141,12 @@ namespace VhsInheritance
         [SerializeField] private TextMeshProUGUI shelfBrowserTitle;
         [SerializeField] private TextMeshProUGUI shelfBrowserStatus;
         [SerializeField] private List<UnityEngine.UI.Button> shelfSlotButtons = new List<UnityEngine.UI.Button>();
-        [SerializeField] private UnityEngine.UI.Image patienceFill;
+        [SerializeField] private RectTransform patienceFill;
         [SerializeField] private TextMeshProUGUI patienceText;
         [SerializeField] private TextMeshProUGUI feedbackText;
         private float feedbackUntil;
         [SerializeField] private GameObject topBarObject;
-        [SerializeField] private UnityEngine.UI.Image[] inventoryIcons;
+        [SerializeField] private TextMeshProUGUI controlsText;
 
         private bool paused;
         private float previousTimeScale = 1f;
@@ -246,8 +248,10 @@ namespace VhsInheritance
             {
                 case "StartDay": StartDay(); break;
                 case "Pause": TogglePause(); break;
-                case "Save": SaveNow(true); binding.button.GetComponentInChildren<TextMeshProUGUI>().text = "Сохранено"; break;
-                case "SaveAs": saveNameDialog.Open("Сохранить в новый слот", "Копия салона", name =>
+                case "Save": SaveNow(true); break;
+                case "PauseSettings": ShowPauseSettings(true); break;
+                case "ClosePauseSettings": ShowPauseSettings(false); break;
+                case "SaveAs": saveNameDialog.Open("Как назвать ваш салон", "", name =>
                     { SaveNow(false); VhsSaveSystem.CreateSlot(name, save); Notify("Создан новый слот сохранения"); }); break;
                 case "Menu": ReturnToMainMenu(); break;
                 case "Upgrade": PurchaseUpgrade((UpgradeType)binding.argument); break;
@@ -1740,35 +1744,35 @@ namespace VhsInheritance
             {
                 return;
             }
-            moneyText.text = $"${save.totalMoney}";
-            phaseText.text = $"День {save.currentDayIndex}  /  {VhsNames.Phase(phase)}";
-            timerText.text = phase == GamePhase.DayPlay ? FormatTime(save.dayTimeRemaining) : string.Empty;
-            timerText.color = save.dayTimeRemaining < 90 ? UiPink : UiTeal;
-            handsText.text = $"В руках  {save.hands.Count}/{CarryCapacity()}";
-            for (int i = 0; i < inventoryIcons.Length; i++)
-            {
-                bool occupied = i < save.hands.Count;
-                inventoryIcons[i].gameObject.SetActive(i < CarryCapacity());
-                inventoryIcons[i].color = occupied ? Color.white : new Color(0.5f, 0.6f, 0.65f, 0.25f);
-                if (occupied) inventoryIcons[i].sprite = VhsSpriteFactory.Cassette(save.hands[i].genre, save.hands[i].isForeign);
-            }
+            bool daytime = phase == GamePhase.DayPlay;
+            moneyText.text = save.totalMoney.ToString();
+            phaseText.text = $"День {save.currentDayIndex} / {VhsNames.Phase(phase)}";
+            phaseText.fontSizeMax = daytime ? 32 : 40;
+            phaseText.alignment = daytime ? TextAlignmentOptions.Left : TextAlignmentOptions.Center;
+            phaseText.rectTransform.sizeDelta = new Vector2(daytime ? 395 : 512, 96);
+            timerText.text = daytime ? FormatTime(save.dayTimeRemaining) : string.Empty;
+            handsText.text = $"В руках {save.hands.Count}/{CarryCapacity()}";
             topBarObject.SetActive(phase != GamePhase.NightPlay && phase != GamePhase.NightCutscene);
-            orderText.text = BuildOrderHudText();
-            orderPanelObject.SetActive(phase == GamePhase.DayPlay);
-            if (save.visitors.Count > 0)
+            orderPanelObject.SetActive(daytime);
+            if (daytime)
             {
-                VisitorData visitor = save.visitors[0];
-                patienceFill.fillAmount = Mathf.Clamp01(visitor.patienceRemaining / VisitorPatience());
-                patienceFill.color = patienceFill.fillAmount < 0.3f ? UiPink : UiTeal;
-                patienceText.text = $"{Mathf.CeilToInt(visitor.patienceRemaining)} сек.  ·  В очереди {save.visitors.Count - 1}/7";
-            }
-            else
-            {
-                patienceFill.fillAmount = 0;
-                patienceText.text = "Ожидаем посетителя";
+                orderText.text = BuildOrderHudText();
+                float fraction = 0;
+                if (save.visitors.Count > 0)
+                {
+                    float remaining = save.visitors[0].patienceRemaining;
+                    fraction = Mathf.Clamp01(remaining / VisitorPatience());
+                    patienceText.text = $"{Mathf.CeilToInt(remaining)} сек. · В очереди {save.visitors.Count - 1}/{config.maxVisibleVisitors - 1}";
+                }
+                else patienceText.text = "Ожидаем посетителя";
+                float width = ((RectTransform)patienceFill.parent).rect.width;
+                patienceFill.sizeDelta = new Vector2(width * fraction, patienceFill.sizeDelta.y);
             }
             if (shelfBrowserPanel.activeSelf) RefreshShelfBrowser();
-            promptText.transform.parent.gameObject.SetActive(phase != GamePhase.NightCutscene && !string.IsNullOrWhiteSpace(promptText.text));
+            bool hasPrompt = !string.IsNullOrWhiteSpace(promptText.text);
+            promptText.transform.parent.gameObject.SetActive(phase != GamePhase.NightCutscene);
+            controlsText.fontSizeMax = hasPrompt ? 24 : 36;
+            controlsText.rectTransform.anchoredPosition = new Vector2(16, hasPrompt ? -17 : 0);
             startDayButton.gameObject.SetActive(phase == GamePhase.MorningPrep && !upgradePanel.activeSelf);
         }
 
@@ -1860,7 +1864,6 @@ namespace VhsInheritance
             tutorialPanel.SetActive(true);
             tutorialPanel.transform.SetParent(canvas.transform, false);
             tutorialPanel.transform.SetAsLastSibling();
-            RectTransform rect = tutorialPanel.GetComponent<RectTransform>();
 
             tutorialHideAt = Time.unscaledTime + 4.2f;
         }
@@ -1874,8 +1877,19 @@ namespace VhsInheritance
             }
         }
 
+        private void ShowPauseSettings(bool visible)
+        {
+            pauseCard.SetActive(!visible);
+            pauseSettings.SetActive(visible);
+        }
+
         private void HandleEscape()
         {
+            if (pauseSettings.activeInHierarchy)
+            {
+                ShowPauseSettings(false);
+                return;
+            }
             if (shelfBrowserPanel.activeSelf)
             {
                 shelfBrowserPanel.SetActive(false);
@@ -1913,6 +1927,9 @@ namespace VhsInheritance
             pausePanel.SetActive(paused);
             if (paused)
             {
+                pausePanel.transform.SetAsLastSibling();
+                pauseSaveLabel.text = "Сохранить";
+                ShowPauseSettings(false);
                 previousTimeScale = Time.timeScale <= 0f ? 1f : Time.timeScale;
                 Time.timeScale = 0f;
             }
@@ -1945,7 +1962,7 @@ namespace VhsInheritance
             VhsSaveSystem.Save(save);
             if (showFeedback)
             {
-                promptText.text = "Игра сохранена.";
+                pauseSaveLabel.text = "Сохранено";
             }
 
         }
