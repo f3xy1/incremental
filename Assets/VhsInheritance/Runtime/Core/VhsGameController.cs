@@ -1816,11 +1816,11 @@ namespace VhsInheritance
             }
             DayStatsData stats = save.dayStats;
             resultsText.text =
-                $"Заказов выполнено:  <color=#52C8C4>{stats.completedOrders}</color>\n" +
-                $"Заказов провалено:  <color=#E15A72>{stats.failedOrders}</color>\n\n" +
-                $"Заработано за день:  <color=#F0A846>${stats.moneyEarned}</color>\n\n" +
-                $"Кассет расставлено верно:  {stats.correctlyShelved}\n" +
-                $"Кассет расставлено с ошибкой:  {stats.misplacedShelved}";
+                $"<line-height=96>Заказов выполнено:<pos=392><color=#4ABA50>{stats.completedOrders}</color>\n" +
+                $"Заказов провалено:<pos=400><color=#C34C4C>{stats.failedOrders}</color>\n" +
+                $"Заработано за день:<pos=404><color=#FFBE26>${stats.moneyEarned}</color>\n" +
+                $"Кассет расставлено верно:<pos=546><color=#4ABA50>{stats.correctlyShelved}</color>\n" +
+                $"Кассет расставлено с ошибкой:<pos=624><color=#C34C4C>{stats.misplacedShelved}</color>";
         }
 
         private void UpdateDebugFields()

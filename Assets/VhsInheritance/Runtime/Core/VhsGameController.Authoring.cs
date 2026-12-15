@@ -537,18 +537,37 @@ namespace VhsInheritance
             shelfBrowserPanel.SetActive(false);
         }
 
+        public void AuthorResultsInPlace()
+        {
+            if (Application.isPlaying) throw new System.InvalidOperationException("Stop Play before editing day results.");
+            var previous = resultsPanel;
+            UnityEditor.Undo.RecordObject(this, "Update day results");
+            buttonBindings.RemoveAll(binding => binding.button != null && binding.button.transform.IsChildOf(previous.transform));
+            BuildResults(previous.transform.parent);
+            resultsPanel.transform.SetSiblingIndex(previous.transform.GetSiblingIndex());
+            UnityEditor.Undo.RegisterCreatedObjectUndo(resultsPanel, "Create day results");
+            UnityEditor.Undo.DestroyObjectImmediate(previous);
+            UnityEditor.EditorUtility.SetDirty(this);
+        }
+
         private void BuildResults(Transform parent)
         {
+            var center = Vector2.one * 0.5f;
             resultsPanel = VhsUIFactory.Panel("DayResults", parent, new Color(0.26f, 0.21f, 0.32f, 0.55f), Vector2.zero, Vector2.one,
-                new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero).gameObject;
-            UnityEngine.UI.Image card = VhsUIFactory.Panel("Card", resultsPanel.transform, UiPaper,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(850f, 650f));
-            VhsUIFactory.Text("Header", card.transform, "ИТОГИ ДНЯ", 48f, UiCream, TextAlignmentOptions.Center,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(-40f, 80f), true);
-            resultsText = VhsUIFactory.Text("Results", card.transform, string.Empty, 31f, UiCream, TextAlignmentOptions.TopLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(-130f, -190f), false);
-            UnityEngine.UI.Button next = VhsUIFactory.Button("Next", card.transform, "Далее", UiPink, UiCream,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 42f), new Vector2(330f, 82f), out _);
+                center, Vector2.zero, Vector2.zero).gameObject;
+            var card = HudImage("Card", resultsPanel.transform, "daystats_background", center, 0, 0);
+            HudLabel("Header", card, "Итоги дня", 64, 0, 12, 896, 104);
+            resultsText = HudLabel("Results", card, string.Empty, 48, 32, 132, 832, 500, TextAlignmentOptions.TopLeft);
+            resultsText.enableAutoSizing = false;
+            var rect = HudImage("Next", card, "next_button", new Vector2(0.5f, 1), 0, -704);
+            var next = rect.gameObject.AddComponent<UnityEngine.UI.Button>();
+            next.targetGraphic = rect.GetComponent<UnityEngine.UI.Image>();
+            next.targetGraphic.raycastTarget = true;
+            var hover = Resources.Load<Sprite>("Art/Hud/next_button_hover");
+            next.transition = UnityEngine.UI.Selectable.Transition.SpriteSwap;
+            next.spriteState = new UnityEngine.UI.SpriteState
+                { highlightedSprite = hover, pressedSprite = hover, selectedSprite = hover };
+            HudLabel("Label", rect, "Далее", 64, 0, 0, 384, 96);
             BindButton(next, "Evening");
             resultsPanel.SetActive(false);
         }
